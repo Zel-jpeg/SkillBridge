@@ -82,7 +82,7 @@ class RecommendationFreshnessTests(APITestCase):
             ('company coordinates', lambda: Company.objects.filter(pk=self.company.pk).update(location_lat=7, location_lng=125)),
             ('category tags', lambda: SkillCategory.objects.filter(pk=self.first.pk).update(tags=['Changed category term'])),
             ('category name', lambda: SkillCategory.objects.filter(pk=self.second.pk).update(name='Network operations')),
-            ('model', lambda: RecommendationConfiguration.objects.filter(pk=1).update(active_model='spacy_sm')),
+            ('model', lambda: RecommendationConfiguration.objects.update_or_create(pk=1, defaults={'active_model': 'stanza_en'})),
             ('new candidate', add_candidate),
             ('deleted candidate', lambda: Position.objects.exclude(pk=self.position.pk).delete()),
             ('empty requirements', lambda: self.position.requirements.all().delete()),

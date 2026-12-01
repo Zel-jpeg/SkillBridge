@@ -70,7 +70,8 @@ if os.environ.get('SB_ORGANIZATION_SCENARIO') == 'program-batches':
     identities['program_student'] = {'token': str(AccessToken.for_user(user)),
         'user': {'id': user.id, 'role': user.role, 'name': user.name, 'is_approved': False}}
 if os.environ.get('SB_ORGANIZATION_SCENARIO') in ('general-text', 'scoped-ranking', 'multi-institute-acceptance', 'staff-scope'):
-    settings.DEBUG = True
+    if 'SB_NLP_LOCAL_DEV' not in os.environ:
+        settings.DEBUG = True
     from general_competency_fixture import seed
     scenario = os.environ['SB_ORGANIZATION_SCENARIO']
     acceptance_owner = User.objects.get(email='candidate-0@example.invalid') if scenario in ('multi-institute-acceptance', 'staff-scope') else None

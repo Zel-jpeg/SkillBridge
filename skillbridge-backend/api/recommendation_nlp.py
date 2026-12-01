@@ -17,11 +17,10 @@ from collections import OrderedDict
 from threading import RLock
 
 
+from . import minilm
+
+
 MODEL_OPTIONS = {
-    'spacy_sm': {
-        'label': 'spaCy Small',
-        'package': 'en_core_web_sm',
-    },
     'spacy_md': {
         'label': 'spaCy Medium',
         'package': 'en_core_web_md',
@@ -30,6 +29,11 @@ MODEL_OPTIONS = {
         'label': 'Stanza English',
         'package': 'stanza English resources',
     },
+}
+
+COMPARISON_MODEL_OPTIONS = {
+    **MODEL_OPTIONS,
+    minilm.MODEL_ID: {'label': 'SBERT MiniLM', 'package': minilm.REPOSITORY, 'revision': minilm.REVISION},
 }
 
 from .skill_taxonomy import (
@@ -292,7 +296,7 @@ def _simple_preprocess(texts):
 
 @lru_cache(maxsize=3)
 def _load_model(model_id):
-    if model_id in ('spacy_sm', 'spacy_md'):
+    if model_id == 'spacy_md':
         import spacy
         package = MODEL_OPTIONS[model_id]['package']
         return spacy.load(package, disable=['parser', 'ner'])
@@ -303,6 +307,8 @@ def _load_model(model_id):
             dir=str(stanza_resources_dir()),
             use_gpu=False, verbose=False, download_method=None,
         )
+    if model_id == minilm.MODEL_ID:
+        return minilm.load_model()
     raise ValueError(f'Unsupported NLP model: {model_id}')
 
 
@@ -383,9 +389,12 @@ def preprocess_texts(texts, model_id, *, allow_fallback=True):
     Evaluation passes allow_fallback=False so missing models cannot inherit
     another model's metrics. Existing production callers retain fallback.
     """
+    texts = list(texts)
     try:
+        if model_id not in MODEL_OPTIONS:
+            raise ValueError('Unsupported text preprocessor.')
         model = _load_model(model_id)
-        if model_id.startswith('spacy_'):
+        if model_id == 'spacy_md':
             return _spacy_texts(texts, model_id, model), model_id, None
 
         # The same bounded successful-document cache is used for both engines.
@@ -419,13 +428,13 @@ def preprocess_texts(texts, model_id, *, allow_fallback=True):
     except Exception as exc:
         if not allow_fallback:
             raise
-        if model_id != 'spacy_sm':
-            processed, actual_model, nested_reason = preprocess_texts(texts, 'spacy_sm')
-            reason = f'{model_id} unavailable: {exc}'
+        reason = f'{model_id} unavailable: {exc}'
+        if model_id == 'stanza_en':
+            processed, actual_model, nested_reason = preprocess_texts(texts, 'spacy_md')
             if nested_reason:
                 reason = f'{reason}; {nested_reason}'
             return processed, actual_model, reason
-        return _simple_preprocess(texts), 'simple_fallback', f'spacy_sm unavailable: {exc}'
+        return _simple_preprocess(texts), 'simple_fallback', reason
 
 
 def model_status(model_id, *, verify=False):
@@ -434,20 +443,30 @@ def model_status(model_id, *, verify=False):
     A normal GET avoids expensive cold model loads. An explicit admin recheck,
     model save or build smoke check processes a small input without fallback.
     """
-    if model_id not in MODEL_OPTIONS:
+    if model_id not in COMPARISON_MODEL_OPTIONS:
         return {'available': False, 'verified': False, 'readiness': 'unavailable', 'error': 'Unsupported NLP model.'}
     if verify:
         try:
-            documents, actual, reason = preprocess_texts(
-                ['Students maintain accurate records and communicate with visitors.'], model_id, allow_fallback=False)
-            if actual != model_id or reason or len(documents) != 1 or not documents[0].strip():
-                raise ValueError('Strict processing did not produce valid text with the requested model.')
+            probe = ['Students maintain accurate records and communicate with visitors.']
+            if model_id == minilm.MODEL_ID:
+                minilm.Embeddings(_load_model(model_id)).encode(probe)
+            else:
+                documents, actual, reason = preprocess_texts(probe, model_id, allow_fallback=False)
+                if actual != model_id or reason or len(documents) != 1 or not documents[0].strip():
+                    raise ValueError('Strict processing did not produce valid text with the requested model.')
             return {'available': True, 'verified': True, 'readiness': 'verified', 'error': None}
         except Exception as exc:
             # Do not expose server filesystem paths or tracebacks in the API.
             return {'available': False, 'verified': False, 'readiness': 'unavailable',
-                    'error': f'{MODEL_OPTIONS[model_id]["label"]} could not process text ({type(exc).__name__}). Check installed resources and server configuration.'}
-    if model_id in ('spacy_sm', 'spacy_md'):
+                    'error': f'{COMPARISON_MODEL_OPTIONS[model_id]["label"]} could not process text ({type(exc).__name__}). Check installed resources and server configuration.'}
+    if model_id == minilm.MODEL_ID:
+        try:
+            available = importlib.util.find_spec('sentence_transformers') is not None and minilm.resource_path().is_dir()
+        except (ImportError, OSError, ValueError):
+            available = False
+        return {'available': available, 'verified': False, 'readiness': 'installed' if available else 'unavailable',
+                'error': None if available else 'The MiniLM runtime or pinned local snapshot is unavailable.'}
+    if model_id == 'spacy_md':
         package = MODEL_OPTIONS[model_id]['package']
         available = importlib.util.find_spec('spacy') is not None and importlib.util.find_spec(package) is not None
         return {

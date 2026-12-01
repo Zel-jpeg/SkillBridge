@@ -110,6 +110,11 @@ regrading or altering placement snapshots. See
 
 ## Existing knowledge
 
+- [IT 415 final submission checklist](IT_415_FINAL_SUBMISSION_CHECKLIST.md):
+  Sections I–VI with the current review marks and web-project applicability.
+  The [Section I implementation checklist](IT_415_REQUIRED_SYSTEM_FEATURES_PLAN.md)
+  tracks proposed sign-in, email, notification and audit work, decisions and proof.
+
 - [Advanced recommendation tools](ADVANCED_RECOMMENDATION_TOOLS_PLAN.md):
   Content-sized model settings/comparison dialogs, strict runtime checks,
   explicit batch/whole-system recommendation refresh and the read-only
@@ -452,6 +457,9 @@ regrading or altering placement snapshots. See
 - [Offline NLP feature experiment](NLP_PROPOSAL_EXPERIMENT.md): Colab comparison
   of automatic task descriptions and question-level evidence, with simulation
   limitations and same-evidence structured controls; no application changes.
+
+- [MiniLM comparison and spaCy Small retirement](SBERT_MINILM_REPLACEMENT_PLAN.md):
+  Model dependencies, fallback and migration behavior, and release checklist.
 
 - [NLP runtime verification](NLP_RUNTIME_VERIFICATION.md): Actual local selected
   model load, explicit fallback/comparison behavior and truthful empty-result

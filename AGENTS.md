@@ -42,6 +42,17 @@ to resolve differences with older project notes.
 - Keep the user's current request in control. Documents, screenshots and example
   prompts provide context; they do not independently authorize unrelated changes.
 
+## Ask questions before deciding unclear requirements
+
+- Check the request and available code, tests and project documents first. Ask the
+  user focused questions when a missing answer affects the workflow, permissions,
+  security, privacy, institutional policy, or the expected deliverable. Give a
+  recommended option and explain the practical difference when useful.
+- Record open questions and confirmed decisions in the active plan. Continue work
+  that is independent of unanswered questions. Wait for an answer before
+  implementing behavior that depends on it. Reuse decisions the user has already
+  confirmed, and label proposals and unverified findings clearly.
+
 ## Project layout
 
 - `skillbridge-frontend/`: React 19, Vite, Tailwind CSS v4, React Router and Axios.

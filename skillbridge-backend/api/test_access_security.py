@@ -1,12 +1,19 @@
 """Direct API security checks with synthetic identities and real signed JWTs."""
 from unittest.mock import patch
+from uuid import UUID
 import logging
 from django.core.cache import cache
 from django.urls import reverse
+from django.urls.converters import UUIDConverter
 from rest_framework.test import APITestCase, APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 from .models import (AnswerChoice, Assessment, Batch, BatchEnrollment, Company,
     OJTPlacement, Position, Question, Recommendation, SkillCategory, User)
+
+
+def route_arguments(route):
+    return [UUID(int=1) if isinstance(converter, UUIDConverter) else 1
+            for converter in route.pattern.converters.values()]
 
 
 class AccessSecurityTests(APITestCase):
@@ -45,7 +52,7 @@ class AccessSecurityTests(APITestCase):
         for route in urlpatterns:
             if route.name in public:
                 continue
-            args = [1 for _ in route.pattern.converters]
+            args = route_arguments(route)
             methods = getattr(getattr(route.callback, 'cls', None), 'http_method_names', ['get'])
             method = next(method for method in methods if method not in ['options', 'head'])
             with self.subTest(route=route.name, method=method):
@@ -61,7 +68,7 @@ class AccessSecurityTests(APITestCase):
             staff = path.startswith(('admin/', 'instructor/', 'placements/', 'nlp/'))
             if not staff:
                 continue
-            args = [1 for _ in route.pattern.converters]
+            args = route_arguments(route)
             methods = getattr(getattr(route.callback, 'cls', None), 'http_method_names', ['get'])
             method = next(method for method in methods if method not in ['options', 'head'])
             with self.subTest(role='student', route=route.name):

@@ -5,6 +5,7 @@ import json
 from types import SimpleNamespace as Obj
 from unittest.mock import patch
 
+import numpy as np
 from django.db import connection
 from django.test import SimpleTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -13,7 +14,7 @@ from rest_framework.test import APITestCase
 
 from .nlp_evaluation import DatasetError, Items, run_comparison
 from .nlp_workflow_evaluation import (
-    DATASET_PATH, _candidates, _input_fingerprint, _rank_case, run_workflow_comparison,
+    DATASET_PATH, _candidates, _input_fingerprint, _minilm_scores, _rank_case, run_workflow_comparison,
     workflow_coverage, workflow_data,
 )
 from .recommendation_policy import pooled_evidence
@@ -23,6 +24,15 @@ def identity_preprocess(texts, model, **kwargs):
     if kwargs.get('allow_fallback') is not False:
         raise AssertionError('Workflow evaluation must disable fallback')
     return list(texts), model, None
+
+
+class SyntheticEmbeddings:
+    def __init__(self, model):
+        self.calls = []
+
+    def encode(self, texts):
+        self.calls.append(list(texts))
+        return np.tile([1.0, 0.0], (len(texts), 1))
 
 
 class WorkflowDatasetTests(SimpleTestCase):
@@ -145,11 +155,13 @@ class WorkflowDatasetTests(SimpleTestCase):
         self.assertEqual(_rank_case(zero, positions, 'spacy_md'), ([], []))
         self.assertEqual(preprocess.call_count, before)
 
+    @patch('api.nlp_workflow_evaluation.minilm.Embeddings', new=SyntheticEmbeddings)
     @patch('api.recommendation_nlp.preprocess_texts', side_effect=identity_preprocess)
     @patch('api.nlp_workflow_evaluation._load_model', return_value=object())
     def test_all_models_receive_same_cases_and_expose_separate_nlp_metrics(self, load, preprocess):
         result = run_workflow_comparison('SW')
         self.assertEqual(result['status'], 'complete')
+        self.assertEqual([model['id'] for model in result['models']], ['spacy_md', 'stanza_en', 'sbert_minilm'])
         self.assertEqual([model['status'] for model in result['models']], ['available'] * 3)
         self.assertEqual([len(model['predictions']) for model in result['models']], [50] * 3)
         for row in result['models']:
@@ -160,9 +172,23 @@ class WorkflowDatasetTests(SimpleTestCase):
             self.assertLessEqual(row['metrics']['top1_accuracy'], 1)
             self.assertEqual(row['program_metrics'][0]['program_id'], 'SW')
         inputs = [[call.args[0] for call in preprocess.call_args_list if call.args[1] == model]
-                  for model in ('spacy_sm', 'spacy_md', 'stanza_en')]
+                  for model in ('spacy_md', 'stanza_en')]
         self.assertEqual(inputs[0], inputs[1])
-        self.assertEqual(inputs[1], inputs[2])
+        self.assertNotIn('sbert_minilm', [call.args[1] for call in preprocess.call_args_list])
+
+    def test_minilm_uses_assessed_required_categories_and_excludes_zero_evidence_pairs(self):
+        cases, positions, _ = workflow_data('IT')
+        case = next(c for c in cases if c['coverage'] == 'missing_categories')
+        case = {**case, 'text': 'Synthetic full profile placeholder.'}
+        positions = _candidates(case, positions)
+        embeddings = SyntheticEmbeddings(None)
+        scores = _minilm_scores(embeddings, case, positions)
+        self.assertTrue(0 < np.count_nonzero(scores) < len(positions))
+        self.assertEqual(len(embeddings.calls[0]), 2 * np.count_nonzero(scores))
+        self.assertNotIn(case['text'], embeddings.calls[0])
+        no_evidence = next(c for c in cases if c['coverage'] == 'no_positive_evidence')
+        self.assertEqual(_rank_case(no_evidence, positions, 'sbert_minilm', embeddings=embeddings), ([], []))
+        self.assertEqual(len(embeddings.calls), 1)
 
     @patch('api.nlp_workflow_evaluation.position_specific_similarity')
     def test_location_breaks_equal_numeric_nlp_ties_without_changing_match(self, similarity):
@@ -184,18 +210,18 @@ class WorkflowDatasetTests(SimpleTestCase):
     @patch('api.recommendation_nlp.preprocess_texts', side_effect=identity_preprocess)
     @patch('api.nlp_workflow_evaluation._load_model')
     def test_missing_model_cannot_borrow_fallback_scores(self, load, preprocess):
-        load.side_effect = [OSError('missing'), object(), object()]
+        load.side_effect = [object(), object(), OSError('missing MiniLM')]
         result = run_comparison('workflow_simulation', 'IT')
-        self.assertEqual([m['status'] for m in result['models']], ['unavailable', 'available', 'available'])
-        self.assertIsNone(result['models'][0]['metrics'])
-        self.assertNotIn('predictions', result['models'][0])
+        self.assertEqual([m['status'] for m in result['models']], ['available', 'available', 'unavailable'])
+        self.assertIsNone(result['models'][-1]['metrics'])
+        self.assertNotIn('predictions', result['models'][-1])
 
     @patch('api.nlp_workflow_evaluation._load_model', return_value=object())
     @patch('api.recommendation_nlp.preprocess_texts')
     def test_wrong_actual_model_is_error_not_success(self, preprocess, load):
         preprocess.side_effect = lambda texts, model, **kwargs: (list(texts), 'simple_fallback', 'missing')
-        result = run_workflow_comparison('IT')
-        self.assertEqual([m['status'] for m in result['models']], ['error'] * 3)
+        result = run_workflow_comparison('IT', model_ids=('spacy_md', 'stanza_en'))
+        self.assertEqual([m['status'] for m in result['models']], ['error'] * 2)
         self.assertTrue(all(m['metrics'] is None for m in result['models']))
 
 
@@ -231,11 +257,13 @@ class WorkflowEvaluationAPITests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['case_count'], 100)
         self.assertEqual(len(response.data['dataset']['programs']), 4)
+        self.assertEqual([model['id'] for model in response.data['models']], ['spacy_md', 'stanza_en', 'sbert_minilm'])
         self.assertEqual([program['case_count'] for program in response.data['dataset']['programs']], [25] * 4)
         load.assert_not_called()
         self.assertFalse(any(query['sql'].lstrip().upper().startswith(('INSERT', 'UPDATE', 'DELETE')) for query in queries))
         self.assertEqual(self.client.post(self.url, {'_t': 'GET-only'}).status_code, 400)
 
+    @patch('api.nlp_workflow_evaluation.minilm.Embeddings', new=SyntheticEmbeddings)
     @patch('api.nlp_workflow_evaluation._load_model', return_value=object())
     @patch('api.recommendation_nlp.preprocess_texts', side_effect=identity_preprocess)
     def test_post_queues_once_and_worker_returns_the_same_cases_without_changing_recommendations(self, preprocess, load):
@@ -311,7 +339,7 @@ class WorkflowEvaluationAPITests(APITestCase):
         from pathlib import Path
         from subprocess import TimeoutExpired
         from django.core.management import call_command
-        from .recommendation_nlp import MODEL_OPTIONS
+        from .recommendation_nlp import COMPARISON_MODEL_OPTIONS
 
         def run_child(command, *, timeout, check):
             self.assertEqual(timeout, 300)
@@ -320,7 +348,7 @@ class WorkflowEvaluationAPITests(APITestCase):
             if model_id == 'stanza_en':
                 raise TimeoutExpired(command, timeout)
             Path(command[-1]).write_text(json.dumps({
-                'id': model_id, **MODEL_OPTIONS[model_id], 'status': 'available',
+                'id': model_id, **COMPARISON_MODEL_OPTIONS[model_id], 'status': 'available',
                 'metrics': {'top1_accuracy': .9, 'case_count': 100},
             }), encoding='utf-8')
 
@@ -332,8 +360,8 @@ class WorkflowEvaluationAPITests(APITestCase):
             call_command('process_nlp_comparisons', once=True)
         result = self.client.get(status_url).data
         self.assertEqual(result['status'], 'complete')
-        small, medium, stanza = result['result']['models']
-        self.assertEqual([small['metrics']['top1_accuracy'], medium['metrics']['top1_accuracy']], [.9, .9])
+        medium, stanza, minilm = result['result']['models']
+        self.assertEqual([medium['metrics']['top1_accuracy'], minilm['metrics']['top1_accuracy']], [.9, .9])
         self.assertEqual(stanza['status'], 'timed_out')
         self.assertEqual(stanza['limit_seconds'], 300)
         self.assertIsNone(stanza['metrics'])

@@ -435,7 +435,7 @@ class HybridRecommendationTests(APITestCase):
             reverse('suggest_tags'), {'type': 'skill', 'name': 'Database'}, format='json',
         )
         selected = self.client.patch(
-            reverse('admin_nlp_configuration'), {'active_model': 'spacy_sm'}, format='json',
+            reverse('admin_nlp_configuration'), {'active_model': 'stanza_en'}, format='json',
         )
 
         self.assertEqual(suggestion.status_code, 200)
@@ -443,7 +443,7 @@ class HybridRecommendationTests(APITestCase):
         self.category.refresh_from_db()
         self.assertEqual(self.category.tags, ['Python', 'Django'])
         self.assertEqual(selected.status_code, 200)
-        self.assertEqual(RecommendationConfiguration.get_active().active_model, 'spacy_sm')
+        self.assertEqual(RecommendationConfiguration.get_active().active_model, 'stanza_en')
 
 
 class OJTPlacementAPITests(APITestCase):

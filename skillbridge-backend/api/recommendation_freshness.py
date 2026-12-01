@@ -48,7 +48,7 @@ def load_scoped_catalog(batch):
     texts = [build_position_description(position) for position in positions]
     scope = {'program_id': batch.program_id, 'framework_id': framework.id if framework else None,
              'framework_version': framework.version if framework else None}
-    model = RecommendationConfiguration.objects.filter(pk=1).values_list('active_model', flat=True).first() or 'spacy_md'
+    model = RecommendationConfiguration.current_model()
     fingerprint = _digest({'version': 'scoped-ranking-inputs-v1', 'scope': scope, 'model': model,
         'text_version': TEXT_GENERATION_VERSION,
         'matching_input_version': MATCHING_INPUT_VERSION,
@@ -83,7 +83,7 @@ def catalog_fingerprint(batch=None):
     categories = list(SkillCategory.objects.filter(framework__isnull=True).order_by('id').values('id', 'name', 'tags', 'description'))
     for category in categories:
         category['description'] = category_definition(SimpleNamespace(description=category['description']))
-    model = RecommendationConfiguration.objects.filter(pk=1).values_list('active_model', flat=True).first() or 'spacy_md'
+    model = RecommendationConfiguration.current_model()
     return _digest({'version': 'ranking-inputs-v1', 'text_version': TEXT_GENERATION_VERSION,
                     'matching_input_version': MATCHING_INPUT_VERSION,
                     'positions': positions, 'requirements': requirements, 'categories': categories, 'model': model})

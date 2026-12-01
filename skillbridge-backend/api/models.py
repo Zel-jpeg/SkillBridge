@@ -700,7 +700,6 @@ class RecommendationConfiguration(models.Model):
     """Singleton-style configuration for the active NLP preprocessor."""
 
     MODEL_CHOICES = [
-        ('spacy_sm', 'spaCy Small (en_core_web_sm)'),
         ('spacy_md', 'spaCy Medium (en_core_web_md)'),
         ('stanza_en', 'Stanza English'),
     ]
@@ -713,6 +712,15 @@ class RecommendationConfiguration(models.Model):
     def get_active(cls):
         config, _ = cls.objects.get_or_create(pk=1, defaults={'active_model': 'spacy_md'})
         return config
+
+    @classmethod
+    def effective_model(cls, model_id):
+        return model_id if model_id in dict(cls.MODEL_CHOICES) else 'spacy_md'
+
+    @classmethod
+    def current_model(cls):
+        stored = cls.objects.filter(pk=1).values_list('active_model', flat=True).first()
+        return cls.effective_model(stored)
 
     def __str__(self):
         return f'Active recommendation NLP model: {self.get_active_model_display()}'

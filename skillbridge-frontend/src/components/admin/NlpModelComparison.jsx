@@ -10,7 +10,7 @@ const URL = '/api/admin/nlp-model-comparison/'
 const COVERAGE = `${URL}?mode=workflow_simulation&program_scope=all`
 const percentage = value => typeof value === 'number' && Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : '—'
 const seconds = value => typeof value === 'number' && Number.isFinite(value) ? `${value.toFixed(3)} s` : '—'
-const emptyModels = [{ id: 'spacy_sm', label: 'spaCy Small' }, { id: 'spacy_md', label: 'spaCy Medium' }, { id: 'stanza_en', label: 'Stanza English' }]
+const emptyModels = [{ id: 'spacy_md', label: 'spaCy Medium' }, { id: 'stanza_en', label: 'Stanza English' }, { id: 'sbert_minilm', label: 'SBERT MiniLM' }]
 
 function evaluationStatus(model) {
   if (model.status === 'available') return 'Verified · evaluated'
@@ -68,7 +68,6 @@ function MetricDetails({ result, onClose }) {
 
 export default function NlpModelComparison() {
   const { data: metadata, error: metadataError, loading: metadataLoading } = useApi(COVERAGE)
-  const { data: config } = useApi('/api/admin/nlp-configuration/')
   const [programScope, setProgramScope] = useState('all')
   const [result, setResult] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -81,7 +80,7 @@ export default function NlpModelComparison() {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; controller.current?.abort() } }, [])
   const programs = metadata?.dataset?.programs || []
   const selectedProgram = programs.find(row => row.id === programScope)
-  const models = result?.models || config?.models || emptyModels
+  const models = result?.models || metadata?.models || emptyModels
 
   async function run() {
     if (pending.current) return
@@ -133,7 +132,7 @@ export default function NlpModelComparison() {
       <h3 className="rt-heading">Comparison results</h3>
       <p className="rt-note mb-3">{busy ? progress : result ? `${result.case_count} cases · ${result.position_count} positions · ${new Date(result.evaluated_at).toLocaleString()}` : 'Not run yet.'}</p>
       {error && <p role="alert" className="rt-message rt-message--error mb-4">{error}</p>}
-      <div className="rt-table-wrap"><table className="rt-table"><caption className="sr-only">NLP model comparison using the current system workflow</caption><thead><tr><th scope="col">Model</th><th scope="col">Runtime status</th><th scope="col">Top-1 agreement</th><th scope="col">Top-3 hit rate</th><th scope="col">Processing time</th></tr></thead><tbody>{models.map(model => <tr key={model.id}><th scope="row">{model.label}</th><td><span>{result ? evaluationStatus(model) : model.verified ? 'Verified' : model.available ? 'Installed · not checked' : config ? 'Unavailable' : 'Not checked'}</span>{model.message && <p className="rt-note mt-1">{model.message}</p>}</td><td>{percentage(model.metrics?.top1_accuracy)}</td><td>{percentage(model.metrics?.top3_accuracy)}</td><td>{seconds(model.metrics?.processing_time_seconds)}</td></tr>)}</tbody></table></div>
+      <div className="rt-table-wrap"><table className="rt-table"><caption className="sr-only">NLP model comparison using the current system workflow</caption><thead><tr><th scope="col">Model</th><th scope="col">Runtime status</th><th scope="col">Top-1 agreement</th><th scope="col">Top-3 hit rate</th><th scope="col">Processing time</th></tr></thead><tbody>{models.map(model => <tr key={model.id}><th scope="row">{model.label}</th><td><span>{result ? evaluationStatus(model) : 'Not checked'}</span>{model.message && <p className="rt-note mt-1">{model.message}</p>}</td><td>{percentage(model.metrics?.top1_accuracy)}</td><td>{percentage(model.metrics?.top3_accuracy)}</td><td>{seconds(model.metrics?.processing_time_seconds)}</td></tr>)}</tbody></table></div>
       {result?.message && <p role="status" className="rt-message">{result.message}</p>}
       <p className="rt-note mt-3">Full-workflow agreement is separate from NLP-only text similarity. Models can legitimately tie when assessment evidence determines the order.</p>
       <div className="flex flex-wrap items-center gap-3 mt-4"><button type="button" className="rt-button" disabled={!result || busy} onClick={() => setDialog('metrics')}><ReportIcon size={16} />Metrics & case results</button>{!result && <p className="rt-note">Available after comparison.</p>}</div>

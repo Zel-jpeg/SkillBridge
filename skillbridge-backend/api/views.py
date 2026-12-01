@@ -1044,6 +1044,7 @@ def suggest_tags_view(request):
 
 
 def _nlp_config_payload(config, include_status=False, verify=False):
+    active_model = RecommendationConfiguration.effective_model(config.active_model)
     options = []
     for model_id, metadata in MODEL_OPTIONS.items():
         option = {'id': model_id, **metadata}
@@ -1051,8 +1052,8 @@ def _nlp_config_payload(config, include_status=False, verify=False):
             option.update(model_status(model_id, verify=verify))
         options.append(option)
     return {
-        'active_model': config.active_model,
-        'active_model_label': MODEL_OPTIONS[config.active_model]['label'],
+        'active_model': active_model,
+        'active_model_label': MODEL_OPTIONS[active_model]['label'],
         'default_model': 'spacy_md',
         'models': options,
         'updated_at': config.updated_at,
@@ -3210,7 +3211,7 @@ def student_results(request):
             return Response({
                 'skill_scores': [], 'recommendations': [], 'competency_profile': None,
                 'assessment': None, 'recommendations_locked': True,
-                'active_model': RecommendationConfiguration.get_active().active_model,
+                'active_model': RecommendationConfiguration.current_model(),
                 'placement': _serialize_placement_visibility(_approved_student_placement(user.id)),
                 **required_progress(user, enrollment.batch),
             })
@@ -3262,7 +3263,7 @@ def student_results(request):
         'recommendations_locked': not unlocked,
         'combined_profile_finalized': bool(combined_profile and unlocked),
         'competency_profile': serialize_competency_profile(competency_profile, include_nlp_text=False),
-        'active_model': RecommendationConfiguration.get_active().active_model,
+        'active_model': RecommendationConfiguration.current_model(),
         'placement': _serialize_placement_visibility(approved_placement),
         **progress,
     })
@@ -3305,7 +3306,7 @@ def student_combined_results(request):
         'recommendations_locked': not unlocked,
         'recommendations_stale': recommendations_stale(profile, user, batch=batch),
         'recommendations': [serialize_recommendation(rec) for rec in recommendations],
-        'active_model': profile.active_model if evidence_unlocked else RecommendationConfiguration.get_active().active_model,
+        'active_model': profile.active_model if evidence_unlocked else RecommendationConfiguration.current_model(),
         'model_used': profile.model_used if evidence_unlocked else None,
         'generated_at': profile.generated_at if evidence_unlocked else None,
         'placement': _serialize_placement_visibility(_approved_student_placement(user.id)),
@@ -4049,7 +4050,7 @@ def admin_rerun_recommendations(request):
             'ok': True,
             'students_processed': count,
             'errors': errors,
-            'active_model': RecommendationConfiguration.get_active().active_model,
+            'active_model': RecommendationConfiguration.current_model(),
             'message': f'Recommendations re-run for {count} student(s).',
         })
     except Exception:

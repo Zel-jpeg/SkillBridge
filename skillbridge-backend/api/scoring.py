@@ -358,7 +358,7 @@ def _rank_recommendations(student, skill_scores, categories, insights, batch, *,
 
     profile_text = insights['competency_profile_text']
     position_texts = scoped_catalog.position_texts if scoped_catalog else [build_position_description(position) for position in positions]
-    requested_model = scoped_catalog.requested_model if scoped_catalog else RecommendationConfiguration.get_active().active_model
+    requested_model = scoped_catalog.requested_model if scoped_catalog else RecommendationConfiguration.current_model()
     text_match = position_specific_similarity(
         profile_text, skill_scores, positions, mapping, requested_model,
         position_texts=position_texts,

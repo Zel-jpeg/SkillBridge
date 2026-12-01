@@ -11,6 +11,7 @@ from .models import NlpComparisonJob, RecommendationConfiguration
 from .nlp_comparison_jobs import enqueue, expire_jobs
 from .nlp_evaluation import DatasetError, run_comparison
 from .nlp_workflow_evaluation import PROGRAM_SCOPES, run_workflow_comparison, workflow_coverage
+from .recommendation_nlp import COMPARISON_MODEL_OPTIONS
 
 
 def _local_development_request(request):
@@ -63,7 +64,9 @@ def admin_nlp_model_comparison(request):
         if request.method == 'GET':
             if mode != 'workflow_simulation':
                 raise ValueError('Coverage is available for workflow_simulation')
-            return Response(workflow_coverage(program_scope, balanced_subset=True))
+            coverage = workflow_coverage(program_scope, balanced_subset=True)
+            coverage['models'] = [{'id': model_id, **info} for model_id, info in COMPARISON_MODEL_OPTIONS.items()]
+            return Response(coverage)
         if mode == 'workflow_simulation':
             if program_scope not in PROGRAM_SCOPES:
                 raise ValueError('program_scope must be all, IT, IS, SW or TOURISM')
@@ -76,8 +79,6 @@ def admin_nlp_model_comparison(request):
         return Response({'status': 'dataset_error', 'error': str(exc)}, status=503)
     except ValueError as exc:
         return Response({'error': str(exc)}, status=400)
-    # Read configuration without get_active(): that helper may create a row.
-    result['active_model'] = (RecommendationConfiguration.objects.filter(pk=1)
-        .values_list('active_model', flat=True).first() or 'spacy_md')
+    result['active_model'] = RecommendationConfiguration.current_model()
     result['evaluated_at'] = timezone.now().isoformat()
     return Response(result)

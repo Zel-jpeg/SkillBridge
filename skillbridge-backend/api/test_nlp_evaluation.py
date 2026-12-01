@@ -45,23 +45,23 @@ class EvaluationMetricTests(SimpleTestCase):
     @patch('api.nlp_evaluation.preprocess_texts', side_effect=fake_preprocess)
     @patch('api.nlp_evaluation._load_model')
     def test_missing_model_does_not_substitute_fallback_or_stop_others(self, load, preprocess):
-        load.side_effect = [object(), OSError('missing medium'), object()]
+        load.side_effect = [OSError('missing medium'), object()]
         result = run_comparison('evaluation_dataset')
-        self.assertEqual([m['status'] for m in result['models']], ['available', 'unavailable', 'available'])
-        self.assertIsNone(result['models'][1]['metrics'])
-        self.assertEqual(preprocess.call_count, 2)
+        self.assertEqual([m['status'] for m in result['models']], ['unavailable', 'available'])
+        self.assertIsNone(result['models'][0]['metrics'])
+        self.assertEqual(preprocess.call_count, 1)
         self.assertFalse(preprocess.call_args.kwargs['allow_fallback'])
 
     @patch('api.nlp_evaluation._load_model', return_value=object())
     @patch('api.nlp_evaluation.preprocess_texts')
     def test_processing_failure_is_isolated(self, preprocess, load):
         def process(texts, model_id, **kwargs):
-            if model_id == 'spacy_sm':
+            if model_id == 'spacy_md':
                 raise RuntimeError('bad model')
             return fake_preprocess(texts, model_id)
         preprocess.side_effect = process
         result = run_comparison('evaluation_dataset')
-        self.assertEqual([m['status'] for m in result['models']], ['error', 'available', 'available'])
+        self.assertEqual([m['status'] for m in result['models']], ['error', 'available'])
 
     @patch('api.recommendation_nlp._load_model', side_effect=OSError('missing'))
     def test_strict_preprocessing_raises_but_production_still_falls_back(self, load):
@@ -83,7 +83,7 @@ class EvaluationAPITests(APITestCase):
             user = User.objects.create_user(email=f'{role}@example.com', name=role, role=role)
             self.client.force_authenticate(user)
             self.assertEqual(self.client.post(self.url).status_code, 403)
-            self.assertEqual(self.client.patch(reverse('admin_nlp_configuration'), {'active_model': 'spacy_sm'}).status_code, 403)
+            self.assertEqual(self.client.patch(reverse('admin_nlp_configuration'), {'active_model': 'stanza_en'}).status_code, 403)
         self.client.force_authenticate(None)
         self.assertEqual(self.client.post(self.url).status_code, 401)
 

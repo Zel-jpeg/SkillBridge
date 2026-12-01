@@ -123,7 +123,7 @@ def _recalculate_combined(student, batch, *, can_rank=True):
             student=student, batch=batch,
         ).select_related('skill_category').order_by('skill_category_id'))
         insights = generate_competency_insights(combined_scores) if ready else {}
-        requested_model = catalog.requested_model if catalog else RecommendationConfiguration.get_active().active_model
+        requested_model = catalog.requested_model if catalog else RecommendationConfiguration.current_model()
         profile, _ = CombinedCompetencyProfile.objects.update_or_create(
             student=student, batch=batch,
             defaults={

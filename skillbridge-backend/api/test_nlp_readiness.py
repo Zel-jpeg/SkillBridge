@@ -38,7 +38,7 @@ class ReadinessTests(SimpleTestCase):
         process.return_value = (['student maintain accurate record'], 'stanza_en', None)
         self.assertTrue(model_status('stanza_en', verify=True)['verified'])
         self.assertFalse(process.call_args.kwargs['allow_fallback'])
-        for response in ((['text'], 'spacy_sm', 'fallback'), ([''], 'stanza_en', None)):
+        for response in ((['text'], 'spacy_md', 'fallback'), ([''], 'stanza_en', None)):
             process.return_value = response
             self.assertFalse(model_status('stanza_en', verify=True)['verified'])
         process.side_effect = FileNotFoundError('private/server/resources')
@@ -101,3 +101,15 @@ class ConfigurationReadinessTests(APITestCase):
         for payload in ([], {'active_model': []}, {'active_model': {}}, {'active_model': 1}):
             response = self.client.patch(self.url, payload, format='json')
             self.assertEqual(response.status_code, 400)
+
+    def test_legacy_small_setting_reads_as_medium_and_comparison_only_models_cannot_be_saved(self):
+        RecommendationConfiguration.objects.create(pk=1, active_model='spacy_sm')
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['active_model'], 'spacy_md')
+        self.assertEqual([model['id'] for model in response.data['models']], ['spacy_md', 'stanza_en'])
+        self.assertEqual(RecommendationConfiguration.current_model(), 'spacy_md')
+        for unsupported in ('spacy_sm', 'sbert_minilm'):
+            response = self.client.patch(self.url, {'active_model': unsupported}, format='json')
+            self.assertEqual(response.status_code, 400)
+        self.assertEqual(RecommendationConfiguration.get_active().active_model, 'spacy_sm')

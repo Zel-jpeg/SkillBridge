@@ -13,12 +13,14 @@ from pathlib import Path
 from time import perf_counter
 from types import SimpleNamespace as Obj
 
+import numpy as np
 from sklearn.metrics import accuracy_score, precision_recall_fscore_support
 
+from . import minilm
 from .nlp_evaluation import DatasetError, Items
-from .recommendation_matching import MATCHING_INPUT_VERSION, position_specific_similarity
+from .recommendation_matching import MATCHING_INPUT_VERSION, position_matching_inputs, position_specific_similarity
 from .recommendation_nlp import (
-    MODEL_OPTIONS, TEXT_GENERATION_VERSION, _load_model, build_position_description,
+    COMPARISON_MODEL_OPTIONS, TEXT_GENERATION_VERSION, _load_model, build_position_description,
     build_student_profile, location_similarity,
 )
 from .recommendation_policy import (
@@ -250,15 +252,33 @@ def _diagnostics(predictions):
                 'do not rewrite expected labels to improve agreement.'}
 
 
-def _rank_case(case, positions, model_id):
+def _minilm_scores(embeddings, case, candidates):
+    texts, _, positive = position_matching_inputs(case['combined'], candidates, case['mapping'])
+    matched = [(index, text, build_position_description(position))
+               for index, (text, position, has_evidence) in enumerate(zip(texts, candidates, positive, strict=True))
+               if has_evidence]
+    scores = np.zeros(len(candidates))
+    if matched:
+        indices, student_texts, role_texts = zip(*matched)
+        vectors = embeddings.encode(student_texts + role_texts)
+        student, roles = np.split(vectors, 2)
+        scores[list(indices)] = np.clip(np.sum(student * roles, axis=1), 0.0, 1.0)
+    return scores
+
+
+def _rank_case(case, positions, model_id, *, embeddings=None):
     candidates = _candidates(case, positions)
     positive = any(value > 0 for value in case['scores'].values())
     if not positive:
         return [], []  # Production refuses to generate recommendations without positive evidence.
-    matched = position_specific_similarity(case['text'], case['combined'], candidates,
-        case['mapping'], model_id, allow_fallback=False)
-    if matched.model_used != model_id or matched.fallback_reason:
-        raise ValueError('Comparison requires strict requested-model execution')
+    if embeddings is not None:
+        similarities = _minilm_scores(embeddings, case, candidates)
+    else:
+        matched = position_specific_similarity(case['text'], case['combined'], candidates,
+            case['mapping'], model_id, allow_fallback=False)
+        if matched.model_used != model_id or matched.fallback_reason:
+            raise ValueError('Comparison requires strict requested-model execution')
+        similarities = matched.scores
     rows = []
     for index, position in enumerate(candidates):
         details = describe(case['scores'], case['totals'], case['names'],
@@ -266,7 +286,7 @@ def _rank_case(case, positions, model_id):
         location, distance = location_similarity(case['address'], position.company.location_lat,
                                                   position.company.location_lng)
         # Match current saved support rounding/order, not the retired hybrid score.
-        nlp_percent = round(float(matched.scores[index]) * 100, 2)
+        nlp_percent = round(float(similarities[index]) * 100, 2)
         location_percent = round(location * 100, 2)
         details['support'] = (25 * nlp_percent + 15 * location_percent) / 40
         rows.append({'position_id': position.id, 'match_percentage': details['match_percentage'],
@@ -286,10 +306,11 @@ def run_workflow_comparison(program_scope='all', *, balanced_subset=False, progr
             'full workflow. No-positive-evidence cases expect no recommendation and are counted separately. '
             'Macro precision, recall and F1 use the union of expected/predicted classes, including no recommendation. '
             'NLP-only diagnostics exclude those gated cases and are separate from assessment-led ordering.',
-        timing_note='Processing time includes strict preprocessing, per-student common TF-IDF fitting and ranking. '
+        timing_note='Processing time includes text similarity and ranking. spaCy and Stanza use TF-IDF; '
+            'MiniLM compares sentence embeddings. '
             'Model loading is measured separately. Dataset loading, text generation and metric calculation are excluded. '
             'Warm caches, repeated evidence patterns, execution order and hardware affect timings; this is not an independent speed benchmark.')
-    for model_id, info in MODEL_OPTIONS.items():
+    for model_id, info in COMPARISON_MODEL_OPTIONS.items():
         if model_ids is not None and model_id not in model_ids:
             continue
         if progress:
@@ -297,7 +318,7 @@ def run_workflow_comparison(program_scope='all', *, balanced_subset=False, progr
         row = {'id': model_id, **info, 'status': 'unavailable', 'metrics': None}
         load_start = perf_counter()
         try:
-            _load_model(model_id)
+            model = _load_model(model_id)
         except Exception:
             logger.warning('Workflow evaluation model %s could not load', model_id, exc_info=True)
             row['message'] = f'{info["label"]} could not load its local resources. No fallback metrics are substituted.'
@@ -310,9 +331,10 @@ def run_workflow_comparison(program_scope='all', *, balanced_subset=False, progr
             progress(f'Evaluating {info["label"]} on {len(cases)} cases…')
         try:
             start = perf_counter()
+            embeddings = minilm.Embeddings(model) if model_id == minilm.MODEL_ID else None
             predictions, nlp_predictions = [], []
             for case in cases:
-                ranked, nlp_only = _rank_case(case, positions, model_id)
+                ranked, nlp_only = _rank_case(case, positions, model_id, embeddings=embeddings)
                 ids = [r['position_id'] for r in ranked]
                 expected_rank = (ids.index(case['expected']) + 1 if case['expected'] in ids else
                                  1 if case['expected'] is None and not ids else None)

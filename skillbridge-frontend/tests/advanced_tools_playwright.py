@@ -76,6 +76,7 @@ def strict_local_and_synthetic(browser):
         assert data['case_count'] == 100, data
         assert {row['id']: row['case_count'] for row in data['dataset']['programs']} == {
             'IT': 25, 'IS': 25, 'SW': 25, 'TOURISM': 25}, data
+        assert [row['id'] for row in data['models']] == ['spacy_md', 'stanza_en', 'sbert_minilm']
         passed('admin-only real coverage endpoint supplies 100 synthetic cases')
 
         before = snapshot()
@@ -91,6 +92,7 @@ def strict_local_and_synthetic(browser):
         tab.press('ArrowRight')
         expect(dialog.get_by_role('tab', name='Model comparison', exact=True)).to_have_attribute('aria-selected', 'true')
         expect(dialog.get_by_text(re.compile(r'100 synthetic'))).to_be_visible()
+        expect(dialog.get_by_role('rowheader', name='SBERT MiniLM')).to_be_visible()
         coverage_button = dialog.get_by_role('button', name='Test data & coverage', exact=True)
         plain_color = coverage_button.evaluate('node => getComputedStyle(node).backgroundColor')
         coverage_button.hover()
@@ -211,7 +213,7 @@ def model_controls(context, page, dialog):
         held[0].fallback()
     verified = response_info.value.json()
     assert response_info.value.status == 200 and all(row['verified'] for row in verified['models']), verified
-    expect(dialog.locator('.rt-model[data-ready="verified"]')).to_have_count(3)
+    expect(dialog.locator('.rt-model[data-ready="verified"]')).to_have_count(2)
     assert snapshot() == before, 'Runtime verification changed database rows'
     held.clear()
     def hold_save(route):
@@ -220,7 +222,7 @@ def model_controls(context, page, dialog):
         else:
             route.fallback()
     context.route('**/api/**', hold_save)
-    dialog.get_by_role('combobox', name='Recommendation model', exact=True).select_option('spacy_sm')
+    dialog.get_by_role('combobox', name='Recommendation model', exact=True).select_option('stanza_en')
     dialog.get_by_role('button', name='Save model', exact=True).click()
     expect(dialog.get_by_role('button', name='Saving model…', exact=True)).to_be_disabled()
     expect(dialog.get_by_role('combobox', name='Recommendation model', exact=True)).to_be_disabled()
@@ -230,7 +232,7 @@ def model_controls(context, page, dialog):
         held[0].fallback()
     assert response_info.value.status == 200, response_info.value.text()
     expect(dialog.get_by_role('button', name='Save model', exact=True)).to_be_disabled()
-    assert api(context, CONFIG).json()['active_model'] == 'spacy_sm'
+    assert api(context, CONFIG).json()['active_model'] == 'stanza_en'
     after = snapshot()
     assert {key: value for key, value in after.items() if key != 'api_recommendationconfiguration'} == {
         key: value for key, value in before.items() if key != 'api_recommendationconfiguration'}, 'Saving model changed saved recommendation/grade/decision evidence'

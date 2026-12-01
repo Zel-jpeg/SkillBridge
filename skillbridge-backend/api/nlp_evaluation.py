@@ -2,7 +2,8 @@
 
 Current workflow mode lives in nlp_workflow_evaluation. The two explicit legacy
 modes retain their original NLP-only / 60/25/15 hybrid reference methods; neither
-is a measurement of today's assessment-led order.
+is a measurement of today's assessment-led order. They evaluate the selectable
+TF-IDF preprocessors. MiniLM runs in the synthetic current-workflow comparison.
 """
 import hashlib
 import json

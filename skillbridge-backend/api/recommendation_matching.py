@@ -45,20 +45,8 @@ class PositionTextSimilarity:
         }
 
 
-def position_specific_similarity(profile_text, skill_scores, positions,
-                                 category_mapping, requested_model, *, position_texts=None,
-                                 allow_fallback=True):
-    """Return per-role cosine values and the actual fitted vectors for explanations.
-
-    Callers supply the existing numerical category mapping: exact IDs for scoped
-    frameworks, canonical-equivalent IDs only on the unscoped compatibility path.
-    Unknown IDs fail closed instead of importing another program's vocabulary.
-    No category, score, profile, requirement, model setting or record is modified.
-    """
-    import numpy as np
-    from sklearn.feature_extraction.text import TfidfVectorizer
-
-    positions = list(positions)
+def position_matching_inputs(skill_scores, positions, category_mapping):
+    """Build text only from the assessed categories each position requires."""
     rows = nlp.assessed_scores(skill_scores)
     for row in rows:
         if row.skill_category_id not in category_mapping:
@@ -75,6 +63,24 @@ def position_specific_similarity(profile_text, skill_scores, positions,
         texts.append(nlp.build_student_profile(relevant))
         identities.append(tuple(sorted({row.skill_category_id for row in relevant})))
         positive.append(any(float(row.percentage) > 0 for row in relevant))
+    return texts, identities, positive
+
+
+def position_specific_similarity(profile_text, skill_scores, positions,
+                                 category_mapping, requested_model, *, position_texts=None,
+                                 allow_fallback=True):
+    """Return per-role cosine values and the actual fitted vectors for explanations.
+
+    Callers supply the existing numerical category mapping: exact IDs for scoped
+    frameworks, canonical-equivalent IDs only on the unscoped compatibility path.
+    Unknown IDs fail closed instead of importing another program's vocabulary.
+    No category, score, profile, requirement, model setting or record is modified.
+    """
+    import numpy as np
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
+    positions = list(positions)
+    texts, identities, positive = position_matching_inputs(skill_scores, positions, category_mapping)
 
     if position_texts is None:
         position_texts = [nlp.build_position_description(position) for position in positions]

@@ -65,28 +65,29 @@ class PreprocessingReuseTests(SimpleTestCase):
 
 
 class PreprocessorFailureTests(SimpleTestCase):
-    def test_missing_medium_reports_actual_small_and_strict_comparison_never_substitutes(self):
+    def test_missing_stanza_reports_actual_medium_and_strict_comparison_never_substitutes(self):
         token = Obj(lemma_='synthetic', is_stop=False, is_punct=False, is_space=False)
-        small = Obj(pipe=lambda texts, **kwargs: [[token] for _ in texts])
+        medium = Obj(pipe=lambda texts, **kwargs: [[token] for _ in texts])
         def load(model):
-            if model == 'spacy_md':
-                raise OSError('Synthetic missing medium')
-            return small
+            if model == 'stanza_en':
+                raise OSError('Synthetic missing Stanza')
+            self.assertEqual(model, 'spacy_md')
+            return medium
         with patch('api.recommendation_nlp._load_model', side_effect=load):
-            processed, actual, reason = preprocess_texts(['Synthetic text'], 'spacy_md')
+            processed, actual, reason = preprocess_texts(['Synthetic text'], 'stanza_en')
             self.assertEqual(processed, ['synthetic'])
-            self.assertEqual(actual, 'spacy_sm')
-            self.assertIn('spacy_md unavailable', reason)
+            self.assertEqual(actual, 'spacy_md')
+            self.assertIn('stanza_en unavailable', reason)
             with self.assertRaises(OSError):
-                preprocess_texts(['Synthetic text'], 'spacy_md', allow_fallback=False)
+                preprocess_texts(['Synthetic text'], 'stanza_en', allow_fallback=False)
 
     def test_initialization_failure_uses_truthful_deterministic_fallback(self):
-        with patch('api.recommendation_nlp._load_model', side_effect=RuntimeError('Synthetic initialization failure')):
+        with patch('api.recommendation_nlp._load_model', side_effect=RuntimeError('Synthetic initialization failure')) as load:
             result, actual, reason = preprocess_texts(['Python and SQL', '', 'the and of'], 'spacy_md')
         self.assertEqual(actual, 'simple_fallback')
         self.assertEqual(result, ['python sql', '', ''])
         self.assertIn('spacy_md unavailable', reason)
-        self.assertIn('spacy_sm unavailable', reason)
+        load.assert_called_once_with('spacy_md')
 
 
 class RuntimeRankingFallbackTests(APITestCase):

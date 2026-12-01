@@ -7,11 +7,11 @@ from django.utils import timezone
 
 from .models import NlpComparisonJob, RecommendationConfiguration
 from .nlp_workflow_evaluation import run_workflow_comparison
-from .recommendation_nlp import MODEL_OPTIONS
+from .recommendation_nlp import COMPARISON_MODEL_OPTIONS
 
 logger = logging.getLogger(__name__)
 MODEL_LIMIT_SECONDS = 5 * 60
-RUN_LIMIT_SECONDS = MODEL_LIMIT_SECONDS * len(MODEL_OPTIONS)
+RUN_LIMIT_SECONDS = MODEL_LIMIT_SECONDS * len(COMPARISON_MODEL_OPTIONS)
 ACTIVE = ('queued', 'running')
 
 
@@ -59,10 +59,9 @@ def execute_job(job, run_model):
     current = NlpComparisonJob.objects.filter(pk=job_id, status='running')
     result = run_workflow_comparison(job.program_scope, balanced_subset=True, model_ids=())
     result['timing_note'] += ' Each hosted model has five minutes to load and finish evaluation.'
-    for model_id in MODEL_OPTIONS:
+    for model_id in COMPARISON_MODEL_OPTIONS:
         result['models'].append(run_model(job, model_id))
-    result['active_model'] = (RecommendationConfiguration.objects.filter(pk=1)
-                              .values_list('active_model', flat=True).first() or 'spacy_md')
+    result['active_model'] = RecommendationConfiguration.current_model()
     finished = timezone.now()
     result['evaluated_at'] = finished.isoformat()
     current.update(status='complete', result=result, progress='', finished_at=finished)

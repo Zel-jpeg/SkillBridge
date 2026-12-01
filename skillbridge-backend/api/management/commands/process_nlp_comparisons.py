@@ -14,7 +14,7 @@ from django.db import close_old_connections
 from api.models import NlpComparisonJob
 from api.nlp_comparison_jobs import MODEL_LIMIT_SECONDS, claim_next_job, execute_job, expire_jobs, fail_job, report_progress
 from api.nlp_workflow_evaluation import run_workflow_comparison
-from api.recommendation_nlp import MODEL_OPTIONS
+from api.recommendation_nlp import COMPARISON_MODEL_OPTIONS
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +25,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument('--once', action='store_true')
         parser.add_argument('--job-id', help='Internal child process entry point.')
-        parser.add_argument('--model-id', choices=tuple(MODEL_OPTIONS))
+        parser.add_argument('--model-id', choices=tuple(COMPARISON_MODEL_OPTIONS))
         parser.add_argument('--output', type=Path)
 
     def handle(self, *args, **options):
@@ -53,7 +53,7 @@ class Command(BaseCommand):
                 time.sleep(3)
 
     def run_model(self, job, model_id):
-        model = {'id': model_id, **MODEL_OPTIONS[model_id], 'metrics': None}
+        model = {'id': model_id, **COMPARISON_MODEL_OPTIONS[model_id], 'metrics': None}
         report_progress(job.pk, f'Preparing {model["label"]}…')
         try:
             with TemporaryDirectory(prefix='skillbridge-model-') as directory:
