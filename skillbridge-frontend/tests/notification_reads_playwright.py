@@ -29,7 +29,7 @@ def restart_session(page, expired=False):
         page.get_by_role('button', name='Open profile menu', exact=True).click()
         page.get_by_role('button', name='Log out', exact=True).click()
         page.get_by_role('dialog', name='Log out of SkillBridge?').get_by_role('button', name='Log out', exact=True).click()
-    expect(page).to_have_url(re.compile('/(?:admin/)?login$'))
+    expect(page).to_have_url(re.compile('/login(?:/password)?$'))
     assert page.evaluate("localStorage.getItem('sb-token')") is None
     expect(page.locator('.sb-toast')).to_have_count(0)
     # The role fixture restores the same synthetic sign-in on the next page load.
@@ -84,6 +84,7 @@ with sync_playwright() as p:
     for role in ['student', 'instructor', 'admin']:
         fixture = StudentFixture(browser) if role == 'student' else StaffFixture(browser, role)
         if role == 'student':
+            fixture.context.route('**/api/auth/sign-out/', lambda route: route.fulfill(status=204))
             page, panel, bell = fixture.open()
             destination = '/student/results'
             title = 'OJT placement approved'
@@ -94,25 +95,26 @@ with sync_playwright() as p:
             panel = page.get_by_role('region', name='Notifications', exact=True)
             destination = f'/{role}/reports?tab=placements&group=awaiting'
             title = 'Placement review'
-        total = panel.get_by_role('link').count()
+        total = panel.locator('button[aria-haspopup="dialog"]').count()
         expect(page.locator('.sb-notification-badge')).to_have_text(str(total))
         expect(page.locator('.sb-notification-badge')).to_have_class(re.compile('--danger'))
         problem_icon = panel.locator('.sb-notification-icon--danger').first
         assert problem_icon.locator('svg').evaluate('(el)=>getComputedStyle(el).stroke') == problem_icon.evaluate('(el)=>getComputedStyle(el).color')
-        notice = panel.get_by_role('link').filter(has_text=title)
+        notice = panel.locator('button[aria-haspopup="dialog"]').filter(has_text=title)
         expect(notice).to_have_class(re.compile('--success' if role == 'student' else '--warning'))
         notice.click()
+        page.get_by_role('dialog', name=title, exact=True).get_by_role('link', name='View related page').click()
         expect(page).to_have_url(BASE+destination)
         expect(page.get_by_role('button', name='Reload page', exact=True)).to_have_count(0)
         expect(page.locator('.sb-notification-badge')).to_have_text(str(total-1))
         bell.click()
-        expect(panel.get_by_role('link').filter(has_text=title)).to_contain_text('Read')
+        expect(panel.locator('button[aria-haspopup="dialog"]').filter(has_text=title)).to_contain_text('Read')
         page.reload(wait_until='networkidle')
         expect(page.locator('.sb-notification-badge')).to_have_text(str(total-1))
         bell.click()
         panel.get_by_role('button', name='Mark all as read').click()
         expect(page.locator('.sb-notification-badge')).to_have_count(0)
-        expect(panel.get_by_role('link')).to_have_count(total)
+        expect(panel.locator('button[aria-haspopup="dialog"]')).to_have_count(total)
         expect(panel.get_by_role('button', name='Mark all as read')).to_be_disabled()
         page.reload(wait_until='networkidle')
         expect(page.locator('.sb-notification-badge')).to_have_count(0)
@@ -132,7 +134,7 @@ with sync_playwright() as p:
         if role == 'student':
             fixture.profile['placement'] = {**fixture.profile['placement'], 'id': 6, 'company': {'name': 'New Example Company'}}
             fixture.refresh('/api/students/me/')
-            expect(panel.get_by_role('link').filter(has_text='New Example Company')).to_be_visible()
+            expect(panel.locator('button[aria-haspopup="dialog"]').filter(has_text='New Example Company')).to_be_visible()
             expect(page.locator('.sb-notification-badge')).to_have_text('1')
             expect(page.locator('.sb-notification-badge')).to_have_class(re.compile('--success'))
             # A second tab reads the new update; the first tab reconciles storage.

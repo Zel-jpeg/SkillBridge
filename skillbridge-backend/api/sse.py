@@ -26,8 +26,8 @@ def _get_user_from_token(request, allowed_roles):
     if not token:
         token = request.headers.get('Authorization', '').removeprefix('Bearer ').strip()
     try:
-        from rest_framework_simplejwt.authentication import JWTAuthentication
-        authentication = JWTAuthentication()
+        from .authentication import AccountJWTAuthentication
+        authentication = AccountJWTAuthentication()
         user = authentication.get_user(authentication.get_validated_token(token))
         if user.role not in allowed_roles:
             return None

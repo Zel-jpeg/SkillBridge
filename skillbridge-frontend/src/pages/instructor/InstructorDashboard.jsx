@@ -10,6 +10,8 @@ import StudentModal             from '../../components/instructor/StudentModal'
 import DashboardStudentCollection from '../../components/dashboard/DashboardStudentCollection'
 import DashboardHighlights from '../../components/dashboard/DashboardHighlights'
 import DashboardOverview from '../../components/dashboard/DashboardOverview'
+import ActivityLogs from '../../components/dashboard/ActivityLogs'
+import { ImportantAnnouncement } from '../Announcements'
 import { useInstructorDashboard } from '../../hooks/instructor/useInstructorDashboard'
 
 export default function InstructorDashboard() {
@@ -46,6 +48,7 @@ export default function InstructorDashboard() {
       )}
 
       <section className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-6 sm:gap-8">
+        <ImportantAnnouncement />
 
         {/* Header */}
         <div className="flex items-start justify-between gap-4 flex-wrap">
@@ -103,6 +106,7 @@ export default function InstructorDashboard() {
         <DashboardHighlights loadingUrl="/api/instructor/students/recommendations/" students={studentsList} onSelectStudent={selectStudent} />
 
         <DashboardStudentCollection students={studentsList} loading={loading} loadingUrl="/api/instructor/students/recommendations/" onSelectStudent={selectStudent} />
+        <ActivityLogs role="instructor" />
 
 
       </section>

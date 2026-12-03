@@ -24,8 +24,23 @@ from . import competency_assistance
 from . import coordinator_catalog
 from .authoring_scope import authoring_catalog
 from .email_views import enrollment_emails, email_progress, brevo_event
+from .activity import activity_history, sign_out
+from .account_views import account_action, forgot_password, request_admin_recovery_verification, student_access
+from .notifications import notification_history, update_notification
+from .announcements import announcements, announcement_detail
 
 urlpatterns = [
+    path('auth/account-action/', account_action, name='account_action'),
+    path('auth/forgot-password/', forgot_password, name='forgot_password'),
+    path('auth/admin-recovery/verify/', request_admin_recovery_verification, name='verify_admin_recovery'),
+    path('instructor/batches/<int:batch_id>/student-access/<int:student_id>/', student_access, name='student_access'),
+    path('announcements/', announcements, name='announcements'),
+    path('announcements/<int:announcement_id>/', announcement_detail, name='announcement_detail'),
+    path('activity/', activity_history, name='activity_history'),
+    path('auth/sign-out/', sign_out, name='sign_out'),
+    path('notifications/', notification_history, name='notification_history'),
+    path('notifications/read-state/', update_notification, name='update_all_notifications'),
+    path('notifications/<int:notification_id>/read-state/', update_notification, name='update_notification'),
     path('realtime/session/', realtime_session, name='realtime_session'),
     path('management/programs/<int:program_id>/partner-options/', coordinator_catalog.partner_options, name='coordinator_partner_options'),
     path('management/programs/<int:program_id>/partners/', coordinator_catalog.partners, name='coordinator_partners'),

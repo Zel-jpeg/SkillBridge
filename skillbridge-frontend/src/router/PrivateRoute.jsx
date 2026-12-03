@@ -15,16 +15,11 @@
 import { Navigate } from 'react-router-dom'
 import { useEffect } from 'react'
 import { startSSE, closeSSE } from '../hooks/useSSE'
+import { ROLE_METADATA } from '../navigation/navigation'
 
 function LiveSession({ children }) {
   useEffect(() => { startSSE(); return closeSSE }, [])
   return children
-}
-
-const ROLE_REDIRECTS = {
-  admin:      '/admin/login',
-  instructor: '/login',
-  student:    '/login',
 }
 
 export default function PrivateRoute({ children, role }) {
@@ -33,13 +28,13 @@ export default function PrivateRoute({ children, role }) {
 
   // No token at all → send to login
   if (!token) {
-    const loginPage = ROLE_REDIRECTS[role] ?? '/login'
+    const loginPage = ROLE_METADATA[role]?.loginPath ?? '/login'
     return <Navigate to={loginPage} replace />
   }
 
   // Token exists but wrong role (e.g., student trying to visit /admin/*)
   if (role && userRole !== role) {
-    const loginPage = ROLE_REDIRECTS[role] ?? '/login'
+    const loginPage = ROLE_METADATA[role]?.loginPath ?? '/login'
     return <Navigate to={loginPage} replace />
   }
 

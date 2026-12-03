@@ -33,8 +33,9 @@ deadlines within one day use red, upcoming deadlines use amber, approved placeme
 open retakes and ready results use green. Retakes outside their schedule use amber.
 The bell badge follows the highest severity of its unread updates.
 
-The badge counts unread updates rather than all current notices. Clicking a notice
-or choosing **Mark all as read** clears that version's unread state. Notices stay
+The badge counts unread updates rather than all current notices. Opening a notice
+shows its details and clears that version's unread state. Use **View related page**
+in the dialog to navigate. **Mark all as read** clears the current unread state. Notices stay
 accessible with a Read label while they remain current. Merely opening the bell
 does not mark them read. A new deadline day window, changed approval or changed
 notice content can become unread again. Identical background refreshes do not.

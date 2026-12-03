@@ -5,6 +5,7 @@ import { LockIcon, UserIcon } from './Icons'
 import DataSection from './DataSection'
 import { useApi } from '../hooks/useApi'
 import { normalizeStudent } from '../utils/managementStudent'
+import StudentAccessControls from './enrollment/StudentAccessControls'
 
 export default function StudentDetailModal(props) {
   const { student } = props
@@ -22,7 +23,7 @@ export default function StudentDetailModal(props) {
   return <StudentDetailContent {...props} student={loaded} historyUrl={url} isArchived={props.isArchived} />
 }
 
-function StudentDetailContent({ student, instructorName, isArchived = false, readOnly = false, onClose, onToggleRetake, footer, restoreFocusRef, contextControls, historyUrl }) {
+function StudentDetailContent({ student, instructorName, isArchived = false, readOnly = false, onClose, onToggleRetake, footer, restoreFocusRef, contextControls, historyUrl, accessBatchId }) {
   const archived = isArchived || student.archived
   const viewOnly = readOnly || archived
   return <DialogShell title={student.name || 'Student details'} description="Student enrollment, assessment results, combined competency, recommendations and archived attempt history."
@@ -41,6 +42,7 @@ function StudentDetailContent({ student, instructorName, isArchived = false, rea
       </div>
     </>}>
     {contextControls}
+    {!viewOnly && accessBatchId && <StudentAccessControls batchId={accessBatchId} studentId={student.id} />}
     <DataSection urls={historyUrl ? [historyUrl] : []} layout="assessment-dialog"><AssessmentStudentDetail key={student.batch?.id ?? 'detached'} student={student} instructorName={instructorName} variant="modal" isArchived={archived} onToggleRetake={viewOnly ? undefined : onToggleRetake} /></DataSection>
   </DialogShell>
 }

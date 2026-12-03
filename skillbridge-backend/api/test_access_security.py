@@ -48,7 +48,10 @@ class AccessSecurityTests(APITestCase):
         # Readiness exposes only a coarse status and deliberately ignores JWTs;
         # its public/error/method contract is covered in test_health. Brevo's
         # provider endpoint uses its own secret (403), covered in test_email_outbox.
-        public = {'login', 'refresh', 'google_login', 'register_role', 'health', 'brevo_event'}
+        # Account recovery starts before sign-in. The token and address checks
+        # for the two public recovery routes are covered in test_section_i_credentials.
+        public = {'login', 'refresh', 'google_login', 'register_role', 'health', 'brevo_event',
+                  'account_action', 'forgot_password'}
         for route in urlpatterns:
             if route.name in public:
                 continue

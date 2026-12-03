@@ -4,7 +4,7 @@ import { createLiveScope } from './liveScope.js'
 // A transport switch always closes the old connection before opening another.
 const TOPICS = new Set(['scope', 'competencies', 'organization', 'assignments', 'email',
   'users', 'management', 'students', 'batches', 'assessments', 'results', 'catalog',
-  'taxonomy', 'placements', 'capacity', 'configuration'])
+  'taxonomy', 'placements', 'capacity', 'configuration', 'notifications', 'activity', 'announcements'])
 
 function validTicket(ticket, now) {
   if (ticket?.transport !== 'supabase_broadcast' || ticket.event !== 'refresh' ||

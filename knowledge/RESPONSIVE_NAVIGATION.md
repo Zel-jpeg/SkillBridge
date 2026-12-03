@@ -134,7 +134,7 @@ Staff identity keeps validated cached login fields.
 
 `logoutSession` is the single cleanup implementation used by profile confirmation
 and session expiry: remove `sb-token`, `sb-refresh`, `sb-role`, `sb-user`; clear API
-caches; reset prefetch; close SSE; replace history with `/admin/login` for admin
+caches; reset prefetch; close SSE; replace history with `/login/password` for admin
 or `/login` for student/instructor. Pending requests from an earlier cache
 generation cannot repopulate the cache after logout. The expiry modal and trigger
 are retained; expired sessions dismiss shell overlays.

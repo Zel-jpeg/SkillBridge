@@ -110,7 +110,7 @@ async def run_case(browser, role, google=False, approved=True, setup=False, fail
     await context.route('**/*', route_request)
     page = await context.new_page()
     page.on('pageerror', lambda error: errors.append(str(error)))
-    await page.goto(BASE + ('/login' if google else '/admin/login'))
+    await page.goto(BASE + ('/login' if google else '/login/password'))
     await page.wait_for_load_state('networkidle')
     startup = await page.evaluate('performance.now()')
     startup_resources = await page.evaluate('''(() => ({
@@ -122,7 +122,7 @@ async def run_case(browser, role, google=False, approved=True, setup=False, fail
             await page.evaluate("document.querySelector('button').addEventListener('pointerdown', () => setTimeout(()=>window.dispatchEvent(new Event('auth:expired')),50), {once:true,capture:true})")
         await page.get_by_role('button', name='Continue with DNSC Google Account').click()
     else:
-        await page.get_by_placeholder('Enter your admin email', exact=False).fill('synthetic@dnsc.edu.ph')
+        await page.get_by_label('Sign-in email').fill('synthetic@dnsc.edu.ph')
         await page.get_by_placeholder('Enter your password').fill('synthetic')
         if old_session:
             await page.evaluate("async () => { const { fetchWithDedup } = await import('/src/hooks/useApi.js'); document.querySelector('button[type=submit]').addEventListener('pointerdown', () => { fetchWithDedup('/api/old-session/').catch(()=>{}); }, {once:true,capture:true}); }")

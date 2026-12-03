@@ -187,6 +187,7 @@ export function useAdminUsers() {
       name:          instr.name,
       email:         instr.email,
       instructor_id: instr.instructorId,
+      login_method: instr.loginMethod,
       ...(instr.programId ? { program_id: instr.programId } : {}),
     })
     if (!res.ok) return res

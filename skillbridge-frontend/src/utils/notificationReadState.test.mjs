@@ -49,6 +49,23 @@ test('cross-tab updates reconcile while harmless data refreshes keep snapshot id
   stop()
 })
 
+test('marking a reminder unread clears both fingerprints across reloads and stale tabs', () => {
+  const source = storage()
+  const owner = notificationOwner(source)
+  const reminder = { ...item, revision: 2 }
+  source.setItem(owner, JSON.stringify([[notificationFingerprint(reminder, true), NOW]]))
+  const first = createNotificationReadStore(() => source, () => NOW)
+  const second = createNotificationReadStore(() => source, () => NOW)
+  first.markRead([reminder], owner)
+  assert.equal(second.getSnapshot().reads.length, 2)
+  first.markUnread([reminder], owner)
+  second.markRead([{ ...item, id: 'different' }], owner)
+  const reopened = createNotificationReadStore(() => source, () => NOW)
+  assert.equal(reopened.getSnapshot().reads.length, 1)
+  assert.equal(isRead(reopened, reminder), false)
+  assert.equal(isRead(reopened, { ...item, id: 'different' }), true)
+})
+
 test('blocked, corrupt and oversized storage recover safely and reads are bounded and expire', () => {
   const store = createNotificationReadStore(() => { throw Error('blocked') }, () => NOW)
   store.markRead([item], store.getSnapshot().owner)

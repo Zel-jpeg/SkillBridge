@@ -11,17 +11,23 @@ import { nameFromEmail } from '../../utils/formatters'
 
 const columns = [['school_id', 'Student ID'], ['first_name', 'First name'], ['last_name', 'Last name'],
   ['name', 'Display name'], ['course', 'Program'], ['year_level', 'Year level'], ['email', 'Email']]
-const emptyStudent = { school_id: '', name: '', first_name: '', last_name: '', email: '', course: '', year_level: '' }
+const emptyStudent = { school_id: '', name: '', first_name: '', last_name: '', email: '', course: '', year_level: '', login_method: 'google' }
 const counts = { total: 'Total parsed', ready: 'Ready to enroll', existing_students: 'Existing students',
   already_enrolled: 'Already enrolled', unsupported: 'Unsupported', duplicate: 'Duplicate', invalid: 'Invalid', conflict: 'Conflict' }
 const PAGE_SIZE = 25
 const dnscEmail = /^[^@\s]+@dnsc\.edu\.ph$/i
+const signInLabels = { google: 'Google login', manual: 'Manual login' }
+const canChangeBulkMethod = row => !row.existing_student && (row.status === 'ready' || row.google_requires_dnsc)
+
+function LoginMethodOptions() {
+  return Object.entries(signInLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)
+}
 
 function ManualStudentReview({ row, batch, result }) {
   if (!row) return null
   const details = [
-    ['DNSC email', row.email], ['Student ID', row.school_id],
-    ['Target batch', batch?.name], ['Program', row.course],
+    ['Sign-in email', row.email], ['Student ID', row.school_id],
+    ['Target batch', batch?.name], ['Program', row.course], ['Sign-in method', signInLabels[row.login_method] ?? signInLabels.google],
   ]
   return <section aria-label="Student review" className="enrollment-student-review">
     <div className="enrollment-student-heading">
@@ -135,7 +141,7 @@ export default function StudentEnrollmentModal({ batchId, onClose, onEnrolled, r
     const name = manual.name.trim()
     const schoolId = manual.school_id.trim()
     const next = {}
-    if (!dnscEmail.test(email) || email.length > 254) next.email = 'Enter a valid @dnsc.edu.ph email.'
+    if (!email || manualEmailInput.current?.validity.typeMismatch || email.length > 254) next.email = 'Enter a valid email address.'
     if (!name || name.length > 255) next.name = 'Enter the student’s full name (up to 255 characters).'
     if (!/^\d{4}-\d{5}$/.test(schoolId)) next.school_id = 'Enter a Student ID in YYYY-NNNNN format.'
     if (!manualCourse) next.course = 'Choose the student’s program.'
@@ -233,15 +239,28 @@ export default function StudentEnrollmentModal({ batchId, onClose, onEnrolled, r
 
   const nameHint = !initialStudent && manual.name && !manual.name_edited && 'Suggested from email. Check spelling before continuing.'
   const manualFields = [
-    ['email', 'DNSC Email', 'email', 'e.g. santos.mia@dnsc.edu.ph', 254],
+    ['email', manual.login_method === 'manual' ? 'Email address' : 'DNSC Email', 'email',
+      manual.login_method === 'manual' ? 'e.g. mia@example.com' : 'e.g. santos.mia@dnsc.edu.ph', 254],
     ['name', 'Full Name', 'text', 'e.g. Mia Santos', 255],
     ['school_id', 'Student ID', 'text', 'e.g. 2026-00421', 10],
   ]
   const manualConfirmLabel = initialStudent ? 'Re-enroll student' : 'Enroll student'
+  const newRows = rows.filter(canChangeBulkMethod)
+  const manualCount = newRows.filter(row => row.login_method === 'manual').length
 
   const reviewContent = rows.length > 0 && <section aria-label="Student review" className="enrollment-review">
         {!spreadsheetReview && <h3>{result ? 'Enrollment results' : 'Review students'}</h3>}
         {!result && <p className="enrollment-warning">Generated emails are predictions. Verify each address belongs to the intended student before confirming.</p>}
+        {!result && newRows.length > 0 && <div>
+          <label className="enrollment-field">Apply login method to all new students
+            <select value="" disabled={locked} onChange={event => {
+              const value = event.target.value
+              setRows(current => current.map(row => canChangeBulkMethod(row) ? { ...row, login_method: value } : row))
+              setDirty(true)
+            }}><option value="" disabled>Choose a method</option><LoginMethodOptions /></select>
+          </label>
+          <p className="enrollment-caption" role="status">{newRows.length - manualCount} Google · {manualCount} manual. Manual invitations are queued when enrolled.</p>
+        </div>}
         {!result && <label className="enrollment-field">Enrollment emails<select aria-label="Enrollment email timing" value={emailMode} disabled={locked} onChange={event => setEmailMode(event.target.value)}><option value="now">Send now (background queue)</option><option value="later">Send later (hold until staff releases)</option></select></label>}
         {uncertain && <p role="status" className="enrollment-warning">The enrollment result could not be confirmed. Choose Check enrollment result to recover the same saved request before changing students or email timing.</p>}
         {(review || result) && <div className="enrollment-counts" aria-label="Import counts">
@@ -295,6 +314,11 @@ export default function StudentEnrollmentModal({ batchId, onClose, onEnrolled, r
               </label>)}
             </div>
             <div className="enrollment-record-meta">
+              <label className="enrollment-field">Sign-in method
+                {result || row.existing_student ? <output>{signInLabels[row.login_method] ?? signInLabels.google}</output>
+                  : <select aria-label={`Sign-in method row ${row.source_row}`} value={row.login_method ?? 'google'}
+                    disabled={locked} onChange={event => edit(index, 'login_method', event.target.value)}><LoginMethodOptions /></select>}
+              </label>
               <span>Email source: <strong>{row.email_source || '—'}</strong></span>
               {row.issues?.length > 0 && <p>{row.issues.join(' ')}</p>}
               {result?.rows && row.notification_status && <p>Notification: {row.notification_status.replaceAll('_', ' ')}</p>}
@@ -330,13 +354,23 @@ export default function StudentEnrollmentModal({ batchId, onClose, onEnrolled, r
         {error && <p role="alert" className="enrollment-error">{error}</p>}
         <ManualStudentReview row={rows[0]} batch={selectedBatch} result={result} />
         {uncertain && <p role="status" className="enrollment-warning">Choose Check enrollment result to recover the same saved request.</p>}
-        {!result && Boolean(review?.summary.ready) && <>
+        {!result && (review?.summary.ready > 0 || rows[0]?.google_requires_dnsc) && <>
+          {!rows[0]?.existing_student && <label className="enrollment-field">Sign-in method
+            <select value={rows[0]?.login_method ?? 'google'} disabled={locked} onChange={event => {
+              const loginMethod = event.target.value
+              setManual(current => ({ ...current, login_method: loginMethod }))
+              preview(rows.map(row => ({ ...row, login_method: loginMethod })), { preserveVerification: true })
+            }}>
+              <LoginMethodOptions />
+            </select>
+          </label>}
+          {rows[0]?.login_method === 'manual' && <p className="enrollment-caption">A verification email and temporary password will be queued when enrolled.</p>}
           <label className="enrollment-field">Enrollment email
             <select aria-label="Enrollment email timing" value={emailMode} disabled={locked} onChange={event => setEmailMode(event.target.value)}>
               <option value="now">Send now</option><option value="later">Send later</option>
             </select>
           </label>
-          <label className="enrollment-verify"><input type="checkbox" checked={verified} disabled={locked} onChange={event => setVerified(event.target.checked)} />I verified the name, Student ID, and DNSC email.</label>
+          <label className="enrollment-verify"><input type="checkbox" checked={verified} disabled={locked} onChange={event => setVerified(event.target.checked)} />I verified the name, Student ID, and email address.</label>
         </>}
       </> : <>
       <label className="enrollment-field">Target batch
@@ -370,6 +404,11 @@ export default function StudentEnrollmentModal({ batchId, onClose, onEnrolled, r
         </div>
         <p className="enrollment-caption">XLSX, XLS or CSV · Maximum 5 MB and 1,000 records. IAMS headers may appear within the first 50 rows.</p>
       </> : <form id={manualFormId} className="enrollment-manual" noValidate onSubmit={previewManual}>
+        {!initialStudent && <label className="enrollment-field">Sign-in method
+          <select value={manual.login_method} disabled={locked} onChange={event => editManual('login_method', event.target.value)}>
+            <LoginMethodOptions />
+          </select>
+        </label>}
         {manualFields.map(([field, label, type, placeholder, maxLength]) => {
           const id = `${manualFormId}-${field}`
           const hint = field === 'name' ? nameHint : ''
@@ -435,7 +474,7 @@ export default function StudentEnrollmentModal({ batchId, onClose, onEnrolled, r
     </div>
     <footer className="enrollment-footer">
       {result ? <><p role="status">{resultText(result.summary)} Queued does not mean delivered. View saved delivery status in Enrollment emails.</p><button type="button" className="enrollment-button" onClick={onClose}>Done</button></> : <>
-        {review && <><p>{confirmationText(review.summary, emailMode)}</p><label className="enrollment-verify"><input type="checkbox" checked={verified} disabled={locked} onChange={e => setVerified(e.target.checked)} />I verified the Student IDs and final DNSC email addresses.</label></>}
+        {review && <><p>{confirmationText(review.summary, emailMode)}</p><label className="enrollment-verify"><input type="checkbox" checked={verified} disabled={locked} onChange={e => setVerified(e.target.checked)} />I verified the Student IDs and final email addresses.</label></>}
         <div className="enrollment-actions"><button type="button" className="enrollment-button" disabled={busy} onClick={backToUpload}>Back</button><button type="button" className="enrollment-button" disabled={locked || !selectedBatch} onClick={() => preview(rows, { preserveVerification: true, successMessage: dirty ? 'Student changes updated successfully.' : 'Review refreshed.' })}>{dirty ? 'Apply changes' : 'Refresh review'}</button><button type="button" className="enrollment-primary" disabled={busy || !uncertain && (dirty || !review?.summary.ready || !verified)} onClick={reviewConfirmation}>{busy ? (enrolling ? 'Enrolling…' : 'Validating…') : uncertain ? 'Check enrollment result' : `Confirm ${review?.summary.ready ?? 0} enrollments`}</button></div>
       </>}
     </footer>

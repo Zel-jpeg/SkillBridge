@@ -76,8 +76,11 @@ def normalize_row(item, index, program=None):
         'course': normalize_program(field('course', 'program')),
         'year_level': field('yearlevel'), 'email': email, 'email_source': source,
         'status': 'ready', 'issues': [], 'existing_student': False,
+        'login_method': field('loginmethod') or 'google',
     }
     issues = row['issues']
+    if row['login_method'] not in ('google', 'manual'):
+        issues.append('Choose Google or manual sign-in.')
     if any(not isinstance(v, str) for v in ids) or not re.fullmatch(r'\d{4}-\d{5}', row['school_id']):
         issues.append('Student ID must be text in YYYY-NNNNN format.')
     if len({str(v).strip() for v in ids}) > 1:
@@ -90,10 +93,10 @@ def normalize_row(item, index, program=None):
             issues.append('Correct the missing or unusable first and last names.')
     try:
         validate_email(email)
-        if len(email) > 254 or email.rsplit('@', 1)[-1] != 'dnsc.edu.ph':
-            raise ValidationError('domain')
+        if len(email) > 254:
+            raise ValidationError('length')
     except ValidationError:
-        issues.append('A valid @dnsc.edu.ph email is required.')
+        issues.append('A valid email address is required.')
     if issues:
         row['status'] = 'invalid'
     supported = matches_program(field('course', 'program'), program) if program else row['course'] in ('BSIT', 'BSIS')
@@ -135,6 +138,7 @@ def match_row(row, batch, lock=False, matched_users=None, enrolled_ids=None, act
         return row, None
     if student:
         row['existing_student'] = True
+        row['login_method'] = student.sign_in_method
         if (student.pk in active_conflicts if active_conflicts is not None else
                 BatchEnrollment.objects.filter(student=student, batch__status='active').exclude(batch=batch).exists()):
             row.update(status='conflict', issues=['This student already has an active batch. Ask authorized staff to review a transfer before enrolling here.'])
@@ -148,6 +152,9 @@ def match_row(row, batch, lock=False, matched_users=None, enrolled_ids=None, act
                 row.update(status='conflict', issues=[allocation_error])
                 return row, None
         row['status'] = 'already_enrolled' if already else 'existing_student'
+    elif row['login_method'] == 'google' and not row['email'].endswith('@dnsc.edu.ph'):
+        row.update(status='invalid', google_requires_dnsc=True,
+                   issues=['Google login requires a @dnsc.edu.ph email. Choose Manual login to use this address.'])
     return row, student
 
 
@@ -239,7 +246,8 @@ def confirm_rows(items, batch, notify):
                     if row['status'] == 'already_enrolled':
                         row['notification_status'] = 'skipped_existing_enrollment'
                     continue
-                if student is None:
+                new_account = student is None
+                if new_account:
                     student = User.objects.create_user(email=row['email'], name=row['name'], role='student',
                         school_id=row['school_id'], course=row['course'], is_approved=True,
                         program_id=locked_batch.program_id,
@@ -275,6 +283,11 @@ def confirm_rows(items, batch, notify):
                 if created:
                     # The durable intent commits with enrollment. Network IO is
                     # exclusively the worker's responsibility, after this commits.
+                    if new_account and row['login_method'] == 'manual':
+                        from .account_credentials import invite_manual
+                        invite_manual(student, actor=None, enrollment=enrollment)
+                        row['notification_status'] = 'queued'
+                        continue
                     try:
                         with transaction.atomic():
                             outcome = notify(student, enrollment.pk)

@@ -47,6 +47,7 @@ export default function StudentResults() {
     loading: resultsLoading,
     error: resultsError,
     resultData,
+    zeroScoreMessage,
     recommendationsLocked, competencyLocked,
     sortMode,
     setSortMode,
@@ -331,7 +332,7 @@ export default function StudentResults() {
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
             {sorted.length === 0 && !resultsLoading && (
               <div className="col-span-full bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-2xl p-8 text-center">
-                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">{recommendationsLocked ? 'Current suggestions are awaiting recalculation.' : 'No eligible partner positions are currently available.'}</p>
+                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">{recommendationsLocked ? 'Current suggestions are awaiting recalculation.' : zeroScoreMessage ?? 'No eligible partner positions are currently available.'}</p>
                 <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">You can still browse partners.</p>
                 <button onClick={() => setCompanyTab('all')} className="mt-3 text-xs font-medium text-green-600 dark:text-green-400 hover:underline">Browse all partners →</button>
               </div>

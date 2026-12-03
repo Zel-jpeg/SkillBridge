@@ -1,3 +1,5 @@
+import ActivityLogs from '../../components/dashboard/ActivityLogs'
+import { ImportantAnnouncement } from '../Announcements'
 import { HighestScoringAreas } from '../../components/CompetencyInsights'
 import DataSection from '../../components/DataSection'
 // src/pages/student/StudentDashboard.jsx
@@ -60,6 +62,7 @@ export default function StudentDashboard() {
     topMatches,
     recommendedCompanies: allRecs,
     resultData,
+    zeroScoreMessage,
     recommendationsLocked, competencyLocked,
     studentPin,
   } = useStudentResults()
@@ -83,10 +86,10 @@ export default function StudentDashboard() {
   const tile = 'bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl'
 
 
-  if (student && !student.batch) return <div className="mx-auto max-w-6xl px-4 py-6"><h1 className="text-xl font-semibold">Your OJT records</h1><StudentCycleNotice historyInitiallyOpen /></div>
+  if (student && !student.batch) return <div className="mx-auto max-w-6xl space-y-4 px-4 py-6"><h1 className="text-xl font-semibold">Your OJT records</h1><ImportantAnnouncement /><StudentCycleNotice historyInitiallyOpen /><ActivityLogs role="student" /></div>
   return (
     <div className="min-w-0">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6"><StudentCycleNotice historyMode="link" /></div>
+      <div className="mx-auto max-w-7xl space-y-4 px-4 sm:px-6"><ImportantAnnouncement /><StudentCycleNotice historyMode="link" /></div>
 
       {/*
         ── Bento grid CSS ───────────────────────────────────────
@@ -163,7 +166,7 @@ export default function StudentDashboard() {
         </div>
       )}
 
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <section className="max-w-7xl mx-auto px-4 py-6 sm:px-6 sm:pt-8">
         {/*
           HTML order optimised for mobile reading:
             greeting → status → matches → skills → map → nearest
@@ -241,7 +244,7 @@ export default function StudentDashboard() {
             <p className="text-sm font-semibold text-gray-900 dark:text-white">Top partners for you</p>
             <p className="mt-1 mb-3 text-xs text-gray-500 dark:text-gray-400">Best-ranked position per partner</p>
             {hasTakenAssessment ? (
-              <DashboardCompanyHighlights companies={topMatches} onSelect={setCompanySelection} onSeeAll={() => navigate('/student/results')} />
+              <DashboardCompanyHighlights companies={topMatches} emptyMessage={zeroScoreMessage} onSelect={setCompanySelection} onSeeAll={() => navigate('/student/results')} />
             ) : (
               <div className="flex flex-col gap-2">
                 {[1, 2, 3].map(i => (
@@ -398,7 +401,7 @@ export default function StudentDashboard() {
               <>
                 <p className="text-sm font-semibold text-gray-900 dark:text-white">Nearest to you</p>
                 <p className="mt-1 mb-3 text-xs text-gray-500 dark:text-gray-400">Straight-line distance · nearest first</p>
-                <DashboardCompanyHighlights companies={nearestThree} nearest onSelect={setCompanySelection} onSeeAll={() => navigate('/student/results')} />
+                <DashboardCompanyHighlights companies={nearestThree} nearest emptyMessage={zeroScoreMessage} onSelect={setCompanySelection} onSeeAll={() => navigate('/student/results')} />
               </>
             ) : hasTakenAssessment ? (
               /* Assessment done but no pin yet */
@@ -495,6 +498,7 @@ export default function StudentDashboard() {
           )}
 
         </div>
+        <div className="mt-6 sm:mt-8"><ActivityLogs role="student" /></div>
       </section>
       {companySelection && hasTakenAssessment && <StudentCompanyDetails {...companySelection} onClose={() => setCompanySelection(null)} />}
     </div>

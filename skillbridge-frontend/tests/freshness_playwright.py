@@ -327,7 +327,7 @@ with sync_playwright() as p:
         admin.get_by_role('button', name='Open profile menu', exact=True).click()
         admin.get_by_role('button', name='Log out', exact=True).click()
         admin.get_by_role('dialog').get_by_role('button', name='Log out', exact=True).click()
-        expect(admin).to_have_url(BASE + '/admin/login')
+        expect(admin).to_have_url(BASE + '/login/password')
         assert admin.evaluate('window.__activeStreams') == 0
         assert admin.evaluate("localStorage.getItem('sb-token')") is None
         record('Logout closes the stream and clears authentication')

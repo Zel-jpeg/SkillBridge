@@ -1,3 +1,6 @@
+import ActivityLogs from '../../components/dashboard/ActivityLogs'
+import AdminRecoveryCard from '../../components/admin/AdminRecoveryCard'
+import { ImportantAnnouncement } from '../Announcements'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useApi, invalidateCache } from '../../hooks/useApi'
@@ -79,6 +82,7 @@ export default function AdminDashboard() {
   ].filter(row => row.count > 0) : []
   const scopeKey = `${scope.institute}:${scope.program}:${scope.status}`
   return <section className="mx-auto flex min-w-0 max-w-7xl flex-col gap-7 px-4 py-6 sm:gap-8 sm:px-6 sm:py-8">
+    <ImportantAnnouncement />
     <header className="flex flex-wrap items-start justify-between gap-5">
       <div className="min-w-0"><h1 ref={heading} tabIndex={-1} aria-describedby="admin-dashboard-context" className="text-xl font-bold outline-none">Student performance</h1>
         <nav aria-label="Dashboard navigation" className="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
@@ -109,6 +113,8 @@ export default function AdminDashboard() {
       <p className="text-xs leading-5 text-gray-500 dark:text-gray-400">{data.scope.batch_ids.length} selected batches. Each student uses their newest enrollment in this scope. Cards summarize that cohort; opening a program includes its program-owned and shared-institute records. Approved decisions do not establish OJT completion.</p>
       {attention && <AttentionDialog key={attention} kind={attention} data={data} options={options} scope={scope} onClose={() => setAttention(null)} />}
     </>}
+    <ActivityLogs role="admin" />
+    <AdminRecoveryCard />
     {selectedStudent && <Suspense fallback={<p role="status" className="text-xs">Loading student details…</p>}><StudentDetailModal student={selectedStudent} readOnly isArchived={selectedStudent.archived} restoreFocusRef={studentTrigger} onClose={() => setStudent(null)} /></Suspense>}
   </section>
 }

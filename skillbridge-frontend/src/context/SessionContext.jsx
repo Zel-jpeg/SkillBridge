@@ -63,7 +63,7 @@ export function SessionProvider({ children }) {
       setExpired(false)
       let user
       try { user = JSON.parse(localStorage.getItem('sb-user')) } catch { /* Invalid session. */ }
-      const loginPath = window.location.pathname.startsWith('/admin/') ? '/admin/login' : '/login'
+      const loginPath = window.location.pathname.startsWith('/admin/') ? '/login/password' : '/login'
       navigate(localStorage.getItem('sb-token') && user ? authDestination(user) : loginPath, { replace: true })
     }
     window.addEventListener('storage', reconcile)

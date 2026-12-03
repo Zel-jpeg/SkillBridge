@@ -1,6 +1,6 @@
 import { useToast } from '../../context/ToastContext'
-import { loadLeaflet, geocodeAddress } from '../../utils/externalServices'
-import MapStatus from '../../components/MapStatus'
+import { geocodeAddress } from '../../utils/externalServices'
+import StudentPinMap from '../../components/student/StudentPinMap'
 // src/pages/student/StudentSetup.jsx
 //
 // 4-step onboarding:
@@ -11,8 +11,6 @@ import MapStatus from '../../components/MapStatus'
 //
 // Pinned lat/lng is saved in the authenticated student's profile
 // and used by StudentResults + StudentDashboard for proximity scoring.
-//
-// TODO Week 3: POST formData + { pinLat, pinLng } to Django API
 
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -30,140 +28,12 @@ const TRAVEL_OPTIONS = [
   { value: 'anywhere',     label: 'Open to anywhere in Mindanao' },
   { value: 'nationwide',    label: 'Open to OJT placements anywhere in the Philippines' },
 ]
-// ================================================================
-
-// ────────────────────────────────────────────────────────────────
-// Leaflet — loaded once from CDN (singleton)
-// ────────────────────────────────────────────────────────────────
-
-
-// ── Nominatim geocoder (free, no key) ────────────────────────────
-
-
-// ── Blue pin icon for student location ──────────────────────────
-function makeStudentIcon(L) {
-  return L.divIcon({
-    className:   '',
-    iconSize:    [28, 36],
-    iconAnchor:  [14, 36],
-    popupAnchor: [0, -40],
-    html: `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="36" viewBox="0 0 28 36">
-      <path fill="#2563eb" stroke="white" stroke-width="2"
-        d="M14 1C7.4 1 2 6.4 2 13c0 9.5 12 23 12 23S26 22.5 26 13C26 6.4 20.6 1 14 1z"/>
-      <circle fill="white" cx="14" cy="13" r="5"/>
-      <circle fill="#2563eb" cx="14" cy="13" r="2.5"/>
-    </svg>`,
-  })
-}
-
-// ════════════════════════════════════════════════════════════════
-// PinMap — student drops/drags a pin on their home / boarding house
-// ════════════════════════════════════════════════════════════════
-function PinMap({ center, pinned, onPin }) {
-  const elRef  = useRef(null)
-  const mapRef = useRef(null)
-  const mkRef  = useRef(null)
-
-  const latest = useRef({ center, pinned, onPin })
-  useEffect(() => { latest.current = { center, pinned, onPin } }, [center, pinned, onPin])
-
-  const [mapStatus, setMapStatus] = useState('loading')
-  const [mapAttempt, setMapAttempt] = useState(0)
-  function retryMap() { setMapStatus('loading'); setMapAttempt(value => value + 1) }
-
-  useEffect(() => {
-    let alive = true
-    let resizeTimer
-    loadLeaflet().then(L => {
-      if (!alive || !elRef.current || mapRef.current) return
-
-      const { center, pinned } = latest.current
-      const map = L.map(elRef.current).setView(
-        center ? [center.lat, center.lng] : [7.3072, 125.6839],
-        center?.zoom ?? 14
-      )
-      mapRef.current = map
-      const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© <a href="https://openstreetmap.org">OpenStreetMap</a>',
-        maxZoom: 19,
-      }).addTo(map)
-      tiles.on?.('tileerror', () => { if (alive) setMapStatus('tiles') })
-      map.zoomControl.setPosition('bottomright')
-      resizeTimer = setTimeout(() => {
-        if (alive && mapRef.current === map) map.invalidateSize()
-      }, 150)
-
-      function placeMk(lat, lng) {
-        if (mkRef.current) {
-          mkRef.current.setLatLng([lat, lng])
-        } else {
-          mkRef.current = L.marker([lat, lng], {
-            icon: makeStudentIcon(L), draggable: true,
-          }).addTo(map)
-          mkRef.current.on('dragend', ev => {
-            const p = ev.target.getLatLng()
-            latest.current.onPin({ lat: p.lat, lng: p.lng })
-          })
-        }
-        latest.current.onPin({ lat, lng })
-      }
-
-      if (pinned) placeMk(pinned.lat, pinned.lng)
-      map.on('click', ev => placeMk(ev.latlng.lat, ev.latlng.lng))
-      mapRef.current = map
-      setMapStatus('ready')
-    }).catch(() => {
-      if (alive) {
-        mapRef.current?.remove()
-        mapRef.current = null
-        setMapStatus('error')
-      }
-    })
-    return () => {
-      alive = false
-      clearTimeout(resizeTimer)
-      mapRef.current?.remove()
-      mapRef.current = null
-      mkRef.current  = null
-    }
-  }, [mapAttempt]) // intentional — only mount/unmount
-
-  useEffect(() => {
-    if (!pinned) {
-      mkRef.current?.remove()
-      mkRef.current = null
-    }
-  }, [pinned])
-
-  // Re-center when geocoding resolves
-  useEffect(() => {
-    if (mapRef.current && center) {
-      mapRef.current.setView([center.lat, center.lng], center.zoom ?? 15, { animate: true })
-    }
-  }, [center?.lat, center?.lng, center?.zoom]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  return (
-    <div className="relative rounded-xl overflow-hidden border border-gray-200" style={{ height: 264 }}>
-      <div ref={elRef} className="absolute inset-0" />
-      <MapStatus status={mapStatus} onRetry={retryMap} />
-      {!pinned && mapStatus === 'ready' && (
-        <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-1000 pointer-events-none
-          bg-black/60 text-white text-xs font-medium px-3 py-1.5 rounded-full whitespace-nowrap">
-          Tap anywhere to drop a pin
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ════════════════════════════════════════════════════════════════
-// MAIN COMPONENT
-// ════════════════════════════════════════════════════════════════
 export default function StudentSetup() {
   const { showToast } = useToast()
   const navigate    = useNavigate()
   const TOTAL_STEPS = 4
   const [step, setStep] = useState(1)
+  const [visitedLocation, setVisitedLocation] = useState(false)
 
   // Pre-fill from enrollment data if available (instructor already entered these)
   const cachedUser = (() => { try { return JSON.parse(localStorage.getItem('sb-user')) } catch { return null } })()
@@ -171,7 +41,7 @@ export default function StudentSetup() {
   const { data: currentUser } = useApi('/api/students/me/')
   const assignedProgram = currentUser?.program || cachedUser?.program
   const enrolledCourse = assignedProgram?.code || currentUser?.course || cachedUser?.course || ''
-  const courses = enrolledCourse ? [enrolledCourse] : []
+  const programDescription = [assignedProgram?.name, assignedProgram?.institute_name].filter(Boolean).join(' · ')
 
   const [formData, setFormData] = useState({
     studentId: cachedUser?.school_id || '', course: cachedUser?.course || '', phone: '', stayingAt: '',
@@ -264,7 +134,10 @@ export default function StudentSetup() {
   }
 
   function handleNext() {
-    if (step === 1 && !validateStep1()) return
+    if (step === 1) {
+      if (!validateStep1()) return
+      setVisitedLocation(true)
+    }
     if (step === 2 && !validateStep2()) return
     if (step === 3) {
       if (!pinnedLoc) {
@@ -367,28 +240,26 @@ export default function StudentSetup() {
             <p className="text-sm text-gray-500 mb-5">Basic information for your OJT profile.</p>
 
             <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Student ID</label>
-              <input type="text" placeholder="e.g. 2023-01031" value={formData.studentId} maxLength={10}
+              <label htmlFor="setup-student-id" className="block text-sm font-medium text-gray-700 mb-1.5">Student ID</label>
+              <input id="setup-student-id" type="text" placeholder="e.g. 2023-01031" value={formData.studentId} maxLength={10}
                 onChange={e => updateForm('studentId', e.target.value)}
                 className={`w-full px-4 py-3 rounded-xl border text-sm outline-none transition-colors ${errors.studentId ? 'border-red-400' : 'border-gray-200 focus:border-green-500'}`} />
               {errors.studentId && <p className="text-xs text-red-500 mt-1.5">{errors.studentId}</p>}
             </div>
 
             <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Enrolled program</label>
-              <div className="flex gap-3">
-                {courses.map(c => (
-                  <button key={c} type="button" aria-pressed="true"
-                    className="flex-1 rounded-xl border border-green-600 bg-green-600 py-3 text-sm font-medium text-white">{c}</button>
-                ))}
-              </div>
-              <p className="mt-2 text-xs text-gray-500">{assignedProgram ? `${assignedProgram.institute_name} · ${assignedProgram.name}. ` : ''}Program changes require staff review.</p>
+              <dl>
+                <dt className="mb-1 text-sm font-medium text-gray-700">Enrolled program</dt>
+                <dd className="text-sm font-semibold text-gray-900">{enrolledCourse || 'Awaiting program assignment'}</dd>
+                {programDescription && <dd className="mt-1 text-sm text-gray-600">{programDescription}</dd>}
+              </dl>
+              <p className="mt-2 text-xs text-gray-500">Program changes require staff review.</p>
               {errors.course && <p className="text-xs text-red-500 mt-1.5">{errors.course}</p>}
             </div>
 
             <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Phone number</label>
-              <input type="tel" placeholder="e.g. 09123456789" value={formData.phone} maxLength={11} inputMode="numeric"
+              <label htmlFor="setup-phone" className="block text-sm font-medium text-gray-700 mb-1.5">Phone number</label>
+              <input id="setup-phone" type="tel" placeholder="e.g. 09123456789" value={formData.phone} maxLength={11} inputMode="numeric"
                 onChange={e => updateForm('phone', e.target.value)}
                 className={`w-full px-4 py-3 rounded-xl border text-sm outline-none transition-colors ${errors.phone ? 'border-red-400' : 'border-gray-200 focus:border-green-500'}`} />
               {errors.phone && <p className="text-xs text-red-500 mt-1.5">{errors.phone}</p>}
@@ -397,30 +268,26 @@ export default function StudentSetup() {
         )}
 
         {/* ══ STEP 2 ══ */}
-        {step === 2 && (
-          <div>
+        {visitedLocation && (
+          <div hidden={step !== 2}>
             <h2 className="text-lg sm:text-xl font-bold text-gray-900 mb-1">Your location</h2>
             <p className="text-sm text-gray-500 mb-5">Helps us suggest nearby partners.</p>
 
             <div className="mb-5">
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">During OJT, where will you be staying?</label>
-              <div className="flex flex-col gap-2">
-                {[
-                  { value: 'boarding', label: 'Boarding house / rented room near school' },
-                  { value: 'home',     label: 'My family home (I will commute)' },
-                  { value: 'open',     label: 'Open to anywhere, no preference' },
-                ].map(opt => (
-                  <button key={opt.value} onClick={() => updateForm('stayingAt', opt.value)}
-                    className={`w-full text-left px-4 py-3 rounded-xl border text-sm transition-colors ${formData.stayingAt === opt.value ? 'bg-green-50 border-green-500 text-green-800 font-medium' : 'border-gray-200 text-gray-700 hover:border-green-300'}`}>
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-              {errors.stayingAt && <p className="text-xs text-red-500 mt-1.5">{errors.stayingAt}</p>}
+              <label htmlFor="setup-staying" className="mb-1.5 block text-sm font-medium text-gray-700">During OJT, where will you be staying?</label>
+              <select id="setup-staying" value={formData.stayingAt} onChange={event => updateForm('stayingAt', event.target.value)}
+                className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 focus-visible:outline-2 focus-visible:outline-green-600"
+                aria-invalid={Boolean(errors.stayingAt)} aria-describedby={errors.stayingAt ? 'setup-staying-error' : undefined}>
+                <option value="" disabled>Select where you will stay</option>
+                <option value="boarding">Boarding house / rented room near school</option>
+                <option value="home">My family home (I will commute)</option>
+                <option value="open">Open to anywhere, no preference</option>
+              </select>
+              {errors.stayingAt && <p id="setup-staying-error" className="text-xs text-red-500 mt-1.5">{errors.stayingAt}</p>}
             </div>
 
-            {formData.stayingAt === 'boarding' && (
-              <div className="mb-5 p-4 bg-gray-50 rounded-xl border border-gray-100">
+            {(formData.stayingAt === 'boarding' || formData.boardingProvince) && (
+              <div hidden={formData.stayingAt !== 'boarding'} className="mb-5 p-4 bg-gray-50 rounded-xl border border-gray-100">
                 <p className="text-sm font-medium text-gray-700 mb-3">Boarding house address</p>
                 <AddressDropdowns prioritizeDavao onChange={handleBoardingAddressChange} error={errors.boardingAddress} />
               </div>
@@ -432,16 +299,14 @@ export default function StudentSetup() {
             </div>
 
             <div className="mb-2">
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">How far are you willing to travel for OJT?</label>
-              <div className="flex flex-col gap-2">
-                {TRAVEL_OPTIONS.map(opt => (
-                  <button key={opt.value} onClick={() => updateForm('travelWilling', opt.value)}
-                    className={`w-full text-left px-4 py-3 rounded-xl border text-sm transition-colors ${formData.travelWilling === opt.value ? 'bg-green-50 border-green-500 text-green-800 font-medium' : 'border-gray-200 text-gray-700 hover:border-green-300'}`}>
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-              {errors.travelWilling && <p className="text-xs text-red-500 mt-1.5">{errors.travelWilling}</p>}
+              <label htmlFor="setup-travel" className="mb-1.5 block text-sm font-medium text-gray-700">How far are you willing to travel for OJT?</label>
+              <select id="setup-travel" value={formData.travelWilling} onChange={event => updateForm('travelWilling', event.target.value)}
+                className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 focus-visible:outline-2 focus-visible:outline-green-600"
+                aria-invalid={Boolean(errors.travelWilling)} aria-describedby={errors.travelWilling ? 'setup-travel-error' : undefined}>
+                <option value="" disabled>Select a travel range</option>
+                {TRAVEL_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+              {errors.travelWilling && <p id="setup-travel-error" className="text-xs text-red-500 mt-1.5">{errors.travelWilling}</p>}
             </div>
           </div>
         )}
@@ -488,7 +353,8 @@ export default function StudentSetup() {
             </div>
 
             {/* Map */}
-            <PinMap
+            <StudentPinMap
+              viewKey={pinAddressType}
               center={mapCenter}
               pinned={pinnedLoc}
               onPin={loc => {
@@ -516,7 +382,7 @@ export default function StudentSetup() {
               )}
             </div>
             <p id="setup-pin-guidance" className="mt-2 text-xs leading-5 text-gray-500">
-              A location pin is required to continue. If the map is unavailable, use Retry map.
+              Check that the pin matches your OJT stay, then select Continue to confirm it.
             </p>
             
             {errors.pin && <p className="text-xs text-red-500 font-medium mt-1 text-center">{errors.pin}</p>}
@@ -556,7 +422,7 @@ export default function StudentSetup() {
               ))}
               <div className="flex justify-between gap-4 py-2.5">
                 <span className="text-sm text-gray-500 shrink-0">Location pin</span>
-                {formData.pinLat ? (
+                {pinnedLoc ? (
                   <span className="text-sm font-medium text-blue-600 flex items-center gap-1">
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
                     Set ✓

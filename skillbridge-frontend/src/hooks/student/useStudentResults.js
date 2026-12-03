@@ -34,6 +34,9 @@ export const BAR_COLORS = [
 // ── Main hook ─────────────────────────────────────────────────────────────────
 export function useStudentResults() {
   const { data, loading, error } = useApi(RESULTS_URL)
+  const zeroScoreMessage = data?.recommendations_locked === false && data.overall_raw_score === 0 && data.overall_max_score > 0
+    ? 'No suggestions yet. Your combined assessment score is 0%, so SkillBridge doesn’t have a skill match to suggest.'
+    : null
 
   const { data: student } = useApi('/api/students/me/')
   // Only the authenticated profile supplies a pin; a previous account's local
@@ -72,6 +75,7 @@ export function useStudentResults() {
     skillScores, overallScore,
     competencyProfile: data?.combined_competency_profile ?? null,
     resultData: data,
+    zeroScoreMessage,
     recommendationsLocked: data?.recommendations_locked !== false,
     competencyLocked: (data?.competency_locked ?? data?.recommendations_locked) !== false,
     placement: data?.placement ?? null,

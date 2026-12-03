@@ -1,5 +1,6 @@
 """Student reminder checks with synthetic own-account payloads; block all API writes."""
 import json
+import os
 import re
 import sys
 from datetime import datetime, timezone
@@ -8,7 +9,7 @@ from urllib.parse import urlparse
 sys.path.insert(0, str(Path(__file__).parent / '.runtime'))
 from playwright.sync_api import sync_playwright, expect
 
-BASE = 'http://127.0.0.1:5199'
+BASE = os.environ.get('NOTIFICATION_TEST_URL', 'http://127.0.0.1:5199')
 ARTIFACTS = Path(__file__).parent / 'artifacts' / 'student-notifications'
 ARTIFACTS.mkdir(parents=True, exist_ok=True)
 NOW = datetime(2026, 10, 25, 1, tzinfo=timezone.utc)
@@ -82,7 +83,7 @@ class Fixture:
         self.page.evaluate('(dark) => document.documentElement.classList.toggle("dark", dark)', dark)
         bell = self.page.get_by_role('button', name=re.compile('^Open notifications'))
         expect(bell).to_be_visible()
-        bell.click()
+        bell.press('Enter')
         panel = self.page.get_by_role('region', name='Notifications', exact=True)
         expect(panel).to_be_visible()
         return self.page, panel, bell
@@ -104,13 +105,13 @@ with sync_playwright() as p:
         for dark in [False, True]:
             print(f'Checking student reminders {width}x{height} {dark=}', flush=True)
             page, panel, bell = fixture.open(width, height, dark)
-            expect(panel.get_by_role('link')).to_have_count(9)
+            expect(panel.locator('button[aria-haspopup="dialog"]')).to_have_count(9)
             for days in [3, 2, 1]:
-                expect(panel.get_by_role('link', name=re.compile(f'^Assessment due in {days} day'))).to_have_count(1)
-            expect(panel.get_by_role('link', name=re.compile('^Assessment due today'))).to_have_count(1)
-            expect(panel.get_by_role('link').filter(has_text='Approved Retake Assessment')).to_have_attribute('href', '/student/assessments/6/take')
-            expect(panel.get_by_role('link').filter(has_text='Scheduled Retake Assessment')).to_have_attribute('href', '/student/assessments')
-            expect(panel.get_by_role('link').filter(has_text='Sample Institution')).to_have_attribute('href', '/student/results')
+                expect(panel.locator('button[aria-haspopup="dialog"]').filter(has_text=re.compile(f'^Assessment due in {days} day'))).to_have_count(1)
+            expect(panel.locator('button[aria-haspopup="dialog"]').filter(has_text='Assessment due today')).to_have_count(1)
+            expect(panel.locator('button[aria-haspopup="dialog"]').filter(has_text='Approved Retake Assessment')).to_be_visible()
+            expect(panel.locator('button[aria-haspopup="dialog"]').filter(has_text='Scheduled Retake Assessment')).to_be_visible()
+            expect(panel.locator('button[aria-haspopup="dialog"]').filter(has_text='Sample Institution')).to_be_visible()
             assert 'SENTINEL' not in panel.inner_text()
             assert '(Manila)' in panel.inner_text()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -130,22 +131,32 @@ with sync_playwright() as p:
     page, panel, bell = fixture.open()
     assert fixture.calls['/api/students/me/'] == 1
     assert fixture.calls['/api/assessments/'] == 1
-    day_three = panel.get_by_role('link').filter(has_text='Day Three Assessment')
+    cards = panel.locator('button[aria-haspopup="dialog"]')
+    for title, destination in [('Approved Retake Assessment', '/student/assessments/6/take'),
+                               ('Scheduled Retake Assessment', '/student/assessments')]:
+        cards.filter(has_text=title).click()
+        details = page.get_by_role('dialog')
+        expect(details.get_by_role('link', name='View related page')).to_have_attribute('href', destination)
+        page.keyboard.press('Escape')
+        expect(bell).to_be_focused()
+        bell.click()
+    day_three = cards.filter(has_text='Day Three Assessment')
     page.clock.fast_forward(86_400_000)
     expect(day_three).to_contain_text('Assessment due in 2 days')
     fixture.rows[0]['attempt_status'] = 'submitted'
     fixture.rows[5]['retake_allowed'] = False
     fixture.refresh('/api/assessments/')
     expect(day_three).to_have_count(0)
-    expect(panel.get_by_role('link').filter(has_text='Approved Retake Assessment')).to_contain_text('Assessment needs review')
+    expect(cards.filter(has_text='Approved Retake Assessment')).to_contain_text('Assessment needs review')
     fixture.profile['placement'] = None
     fixture.refresh('/api/students/me/')
-    expect(panel.get_by_role('link').filter(has_text='Sample Institution')).to_have_count(0)
+    expect(cards.filter(has_text='Sample Institution')).to_have_count(0)
     fixture.profile['placement'] = {'id': 6, 'status': 'approved', 'company': {'name': 'New Sample Company'}, 'position': {'title': 'Web Intern'}}
     fixture.refresh('/api/students/me/')
-    updated = panel.get_by_role('link').filter(has_text='New Sample Company')
+    updated = cards.filter(has_text='New Sample Company')
     expect(updated).to_be_visible()
     updated.click()
+    page.get_by_role('dialog').get_by_role('link', name='View related page').click()
     expect(page).to_have_url(BASE + '/student/results')
     expect(panel).to_have_count(0)
     fixture.close()

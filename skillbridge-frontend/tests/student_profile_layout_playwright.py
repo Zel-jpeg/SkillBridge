@@ -25,22 +25,26 @@ MAP = '''window.__markers=[];window.__map=null;window.L={
     drag(lat,lng){this.pin=[lat,lng];handlers.dragend?.({target:{getLatLng:()=>({lat,lng})}})}};
     window.__markers.push(marker);return marker }
 };'''
+LOCATION = '''window.__locationRequests=[];
+Object.defineProperty(navigator, 'geolocation', {value: {
+  getCurrentPosition(success, error) { window.__locationRequests.push({success, error}) }
+}});'''
 
 
 class Fixture:
-    def __init__(self, browser, width=1440, user=None):
+    def __init__(self, browser, width=1440, user=None, setup=False):
         self.user = deepcopy(user or USER)
         self.writes = []
         self.geocodes = []
         self.context = browser.new_context(viewport={'width': width, 'height': 1000})
         self.context.add_init_script('for(const [k,v] of Object.entries(' + json.dumps({
             'sb-token': 'synthetic', 'sb-role': 'student', 'sb-user': json.dumps(self.user),
-            'sb_pin_location': json.dumps({'lat': 40, 'lng': 40})}) + ')) localStorage.setItem(k,v);' + MAP)
+            'sb_pin_location': json.dumps({'lat': 40, 'lng': 40})}) + ')) localStorage.setItem(k,v);' + MAP + LOCATION)
         self.context.route('**/*', self.route)
         self.page = self.context.new_page()
         self.page.on('pageerror', lambda error: errors.append(str(error)))
-        self.page.goto(BASE + '/student/profile', wait_until='networkidle')
-        expect(self.page.get_by_role('heading', name='My profile')).to_be_visible()
+        self.page.goto(BASE + ('/student/setup' if setup else '/student/profile'), wait_until='networkidle')
+        expect(self.page.get_by_role('heading', name='Student details' if setup else 'My profile')).to_be_visible()
 
     def route(self, route):
         url = urlparse(route.request.url)
@@ -62,7 +66,7 @@ class Fixture:
         if url.path == '/api/students/me/profile/':
             payload = route.request.post_data_json
             self.writes.append(payload)
-            self.user.update(name=payload['name'], school_id=payload['studentId'], course=payload['course'], phone=payload['phone'])
+            self.user.update(name=payload.get('name', self.user['name']), school_id=payload['studentId'], course=payload['course'], phone=payload['phone'])
             self.user['address'] = {'stayingAt': payload['stayingAt'], 'travelWilling': payload['travelWilling'],
                 'pinLat': payload['pinLat'], 'pinLng': payload['pinLng'],
                 'home': {key: payload['home' + key.title()] for key in ('province', 'city', 'barangay')},
@@ -150,8 +154,15 @@ with sync_playwright() as playwright:
         payload = save(fixture)
         assert payload['pinLat'] is None and payload['pinLng'] is None
         page.evaluate("window.__map.fire('click', {latlng:{lat:7.33,lng:125.70}})")
+        expect(page.get_by_text('Pinned · 7.33000, 125.70000', exact=True)).to_be_visible()
         assert page.evaluate('window.__markers.filter(marker=>!marker.removed).length') == 1
         assert save(fixture)['pinLat'] == 7.33
+        page.get_by_role('button', name='Use my current location').click()
+        page.evaluate("window.__locationRequests.at(-1).success({coords:{latitude:7.35,longitude:125.72,accuracy:25}})")
+        expect(page.get_by_text('Pinned · 7.35000, 125.72000', exact=True)).to_be_visible()
+        assert save(fixture)['pinLat'] == 7.35
+        page.reload(wait_until='networkidle')
+        expect(page.get_by_text('Pinned · 7.35000, 125.72000', exact=True)).to_be_visible()
         checks.append('Map view only recenters; click/drag updates one pin, zero coordinates save, removal clears marker and sends null/null, and a pin can be placed again (Leaflet fixture)')
         fixture.close()
 
@@ -171,6 +182,69 @@ with sync_playwright() as playwright:
         assert save(fixture)['homeBarangay'] == 'Dapco'
         checks.append('Validation opens an incomplete home-address disclosure and blocks the write')
         fixture.close()
+
+        for width in [375, 1440]:
+            student = deepcopy(USER)
+            student['program'] = {'code': 'BSIT', 'name': 'Bachelor of Science in Information Technology',
+                'institute_name': 'Institute of Computing'}
+            fixture = Fixture(browser, width, student, setup=True)
+            page = fixture.page
+            expect(page.get_by_text('Bachelor of Science in Information Technology · Institute of Computing')).to_be_visible()
+            expect(page.get_by_role('button', name='BSIT', exact=True)).to_have_count(0)
+            page.get_by_label('Phone number').fill('09000000001')
+            page.get_by_role('button', name='Next').click()
+            stay = page.get_by_role('combobox', name='During OJT, where will you be staying?')
+            travel = page.get_by_role('combobox', name='How far are you willing to travel for OJT?')
+            stay.focus()
+            expect(stay).to_be_focused()
+            stay.select_option('boarding')
+            expect(stay).to_have_value('boarding')
+            travel.select_option('nationwide')
+            for index, barangay in enumerate(['New Visayas', 'Dapco']):
+                page.get_by_label('Province', exact=True).nth(index).select_option('P1')
+                page.get_by_label('City / Municipality', exact=True).nth(index).select_option('C1')
+                page.get_by_label('Barangay', exact=True).nth(index).select_option(barangay)
+            stay.select_option('home')
+            stay.select_option('boarding')
+            expect(page.get_by_label('Barangay', exact=True).nth(0)).to_have_value('New Visayas')
+            page.get_by_role('button', name='Next').click()
+            expect(page.get_by_text('Pin your location', exact=True)).to_be_visible()
+            assert page.evaluate('window.__locationRequests.length') == 0
+            expect(page.get_by_role('button', name='Place a pin to continue')).to_be_disabled()
+            locate = page.get_by_role('button', name='Use my current location')
+            locate.click()
+            expect(page.get_by_role('button', name='Finding your location…')).to_be_disabled()
+            page.evaluate("window.__locationRequests.at(-1).error({code:1})")
+            expect(page.get_by_text('Location permission was denied.', exact=False)).to_be_visible()
+            locate.click()
+            page.evaluate("window.__locationRequests.at(-1).error({code:3})")
+            expect(page.get_by_text('Finding your location took too long.', exact=False)).to_be_visible()
+            locate.click()
+            page.evaluate("window.__locationRequests.at(-1).success({coords:{latitude:7.4,longitude:125.8,accuracy:400}})")
+            expect(page.get_by_text('Your device gave an approximate location.', exact=False)).to_be_visible()
+            expect(page.get_by_role('button', name='Place a pin to continue')).to_be_disabled()
+            locate.click()
+            page.evaluate("window.__map.fire('click', {latlng:{lat:7.32,lng:125.69}})")
+            page.evaluate("window.__locationRequests.at(-1).success({coords:{latitude:7.4,longitude:125.8,accuracy:15}})")
+            expect(page.get_by_text('Pinned · 7.32000, 125.69000', exact=False)).to_be_visible()
+            page.get_by_role('button', name='Continue', exact=False).click()
+            expect(page.get_by_text('Looks good?', exact=True)).to_be_visible()
+            page.get_by_role('button', name='Back', exact=True).click()
+            expect(page.get_by_text('Pinned · 7.32000, 125.69000', exact=False)).to_be_visible()
+            page.get_by_role('button', name='Back', exact=True).click()
+            expect(stay).to_have_value('boarding')
+            expect(travel).to_have_value('nationwide')
+            expect(page.get_by_label('Barangay', exact=True).nth(1)).to_have_value('Dapco')
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            assert not fixture.writes
+            page.get_by_role('button', name='Next').click()
+            page.get_by_role('button', name='Continue', exact=False).click()
+            page.get_by_role('button', name='Finish & go to dashboard', exact=False).click()
+            page.wait_for_url('**/student/dashboard')
+            assert len(fixture.writes) == 1
+            assert (fixture.writes[0]['pinLat'], fixture.writes[0]['pinLng']) == (7.32, 125.69)
+            fixture.close()
+        checks.append('Four-step setup preserves both addresses, stay, travel range and pin on phone and desktop; permission denial, weak readings and late fixes allow manual placement')
 
         for width in [320, 375, 640, 768, 1024, 1440]:
             fixture = Fixture(browser, width)

@@ -106,7 +106,10 @@ def configuration():
 def eligible_users(user_ids):
     """Match account eligibility on exchange and immediately before publishing."""
     enrolled = BatchEnrollment.objects.filter(student_id=OuterRef('pk'))
-    return User.objects.filter(pk__in=user_ids, is_active=True).annotate(
+    return User.objects.filter(pk__in=user_ids, is_active=True).exclude(
+        Q(login_method='manual', role__in=('student', 'instructor')) &
+        (Q(email_verified_at__isnull=True) | Q(temporary_password_until__isnull=False)),
+    ).annotate(
         realtime_enrolled=Exists(enrolled),
     ).filter(Q(role='admin') | Q(role='instructor', is_approved=True) |
              Q(role='student', is_approved=True, realtime_enrolled=True))

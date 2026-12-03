@@ -11,6 +11,7 @@ export default function AddInstructorModal({ existingInstructors = [], onClose, 
   const [email, setEmail] = useState('')
   const [instructorId, setInstructorId] = useState('')
   const [programId, setProgramId] = useState('')
+  const [loginMethod, setLoginMethod] = useState('google')
   const [errors, setErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
@@ -28,8 +29,8 @@ export default function AddInstructorModal({ existingInstructors = [], onClose, 
     const next = {}
     if (!name.trim()) next.name = 'Full name is required.'
     if (!normalizedEmail) next.email = 'Email is required.'
-    else if (!normalizedEmail.endsWith('@dnsc.edu.ph') || normalizedEmail.split('@').length !== 2 ||
-      !normalizedEmail.split('@')[0] || /\s/.test(normalizedEmail)) next.email = 'Must be a @dnsc.edu.ph email.'
+    else if (emailInput.current?.validity.typeMismatch) next.email = 'Enter a valid email address.'
+    else if (loginMethod === 'google' && !normalizedEmail.endsWith('@dnsc.edu.ph')) next.email = 'Google login requires a @dnsc.edu.ph email.'
     if (!instructorId.trim()) next.instructorId = 'Instructor ID is required.'
     else if (existingInstructors.some(item => item.instructorId === instructorId.trim())) next.instructorId = 'ID already in use.'
     setErrors(next)
@@ -43,7 +44,7 @@ export default function AddInstructorModal({ existingInstructors = [], onClose, 
     setSubmitError(''); setSubmitting(true)
     try {
       const result = await onAdd({ name: name.trim(), email: normalizedEmail,
-        instructorId: instructorId.trim(), ...(programId ? { programId: Number(programId) } : {}) })
+        instructorId: instructorId.trim(), loginMethod, ...(programId ? { programId: Number(programId) } : {}) })
       if (result?.ok === false) setSubmitError(result.message || 'Instructor was not saved.')
       else onClose()
     } catch {
@@ -57,9 +58,8 @@ export default function AddInstructorModal({ existingInstructors = [], onClose, 
   const label = 'mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300'
   const error = key => errors[key] && <p id={`${id}-${key}-error`} className="mt-1 text-xs text-rose-700 dark:text-rose-300">{errors[key]}</p>
 
-  return <DialogShell title="Add Instructor" description="Create approved access with DNSC Google sign-in."
+  return <DialogShell title="Add Instructor" description="Create approved SkillBridge access."
     size="instructor-create" onClose={close} closeLabel="Close add instructor" closeDisabled={submitting}
-    headerDetails={<p className="mt-2 text-xs text-gray-600 dark:text-gray-300">Create approved access with DNSC Google sign-in.</p>}
     footer={<div className="flex gap-2">
       <button type="button" disabled={submitting} onClick={close} className="min-h-11 flex-1 rounded-xl border border-gray-300 px-3 py-2 text-xs font-medium hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:hover:bg-gray-800">Cancel</button>
       <button type="submit" form={`${id}-form`} disabled={submitting} className="min-h-11 flex-1 rounded-xl bg-green-600 px-3 py-2 text-xs font-medium text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50">{submitting ? 'Adding...' : 'Add Instructor'}</button>
@@ -67,13 +67,13 @@ export default function AddInstructorModal({ existingInstructors = [], onClose, 
     <form id={`${id}-form`} onSubmit={handleSubmit} noValidate className="min-h-0 space-y-4 overflow-y-auto p-5 text-xs">
       {submitError && <p role="alert" className="text-rose-700 dark:text-rose-300">{submitError}</p>}
       <fieldset disabled={submitting} className="min-w-0 space-y-4">
-        <div><label htmlFor={`${id}-email`} className={label}>DNSC Email</label>
+        <div><label htmlFor={`${id}-email`} className={label}>{loginMethod === 'manual' ? 'Email address' : 'DNSC Email'}</label>
           <input {...field('email')} ref={emailInput} type="email" autoComplete="email" maxLength={254} value={email}
             onChange={event => {
               const value = event.target.value
               setEmail(value); setErrors(current => ({ ...current, email: '' }))
               if (!nameEdited) setName(nameFromEmail(value))
-            }} placeholder="e.g. mtreyes@dnsc.edu.ph" />{error('email')}
+            }} placeholder={loginMethod === 'manual' ? 'e.g. mtreyes@example.com' : 'e.g. mtreyes@dnsc.edu.ph'} />{error('email')}
         </div>
         <div><label htmlFor={`${id}-name`} className={label}>Full Name</label>
           <input {...field('name')} autoComplete="name" maxLength={255} value={name}
@@ -85,6 +85,15 @@ export default function AddInstructorModal({ existingInstructors = [], onClose, 
           <input {...field('instructorId')} maxLength={20} value={instructorId}
             onChange={event => { setInstructorId(event.target.value); setErrors(current => ({ ...current, instructorId: '' })) }}
             placeholder="e.g. 2018-00042" />{error('instructorId')}
+        </div>
+        <div><label htmlFor={`${id}-sign-in`} className={label}>Sign-in method</label>
+          <select {...field('sign-in')} value={loginMethod} onChange={event => {
+            setLoginMethod(event.target.value)
+            setErrors(current => ({ ...current, email: '' }))
+          }}>
+            <option value="google">Google login</option><option value="manual">Manual login</option>
+          </select>
+          {loginMethod === 'manual' && <p className="mt-1 text-gray-600 dark:text-gray-300">SkillBridge sends a verification link and temporary password to this address. Confirm the instructor can access it.</p>}
         </div>
         <details className="sb-instructor-program">
           <summary><span>Program assignment <span className="sb-instructor-program-optional">Optional</span>{programId && <span className="sb-instructor-program-chosen">1 selected</span>}</span><ChevronRightIcon size={16} /></summary>

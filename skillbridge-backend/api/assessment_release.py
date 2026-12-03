@@ -10,11 +10,12 @@ from .combined_competency import recalculate_enrolled_students
 from .cycle_lifecycle import lifecycle_lock
 from .management_access import managed_batches, managed_assessments, record_action
 from .models import Assessment
+from .notifications import eligible_students, notify_users
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
-@notify_changes('assessment')
+@notify_changes('assessment', 'activity', 'notifications')
 @transaction.atomic
 @lifecycle_lock
 def publish_assessments(request, batch_id):
@@ -52,8 +53,13 @@ def publish_assessments(request, batch_id):
     for assessment in drafts:
         assessment.publication_status = Assessment.PUBLICATION_PUBLISHED
         assessment.save(update_fields=['publication_status'])
-        record_action(request.user, 'assessment.publish', 'assessment', assessment.id, batch.id,
-                      release_assessment_ids=sorted(ids))
+        activity = record_action(request.user, 'assessment.publish', 'assessment', assessment.id, batch.id,
+                                 activity_description=f'Published {assessment.title}',
+                                 release_assessment_ids=sorted(ids))
+        notify_users(eligible_students(batch.pk), source_key=f'assessment-published:{assessment.pk}',
+                     kind='assessment', title='New assessment available',
+                     message='Check your assessment list for its schedule.', destination='/student/assessments',
+                     batch_id=batch.pk, activity=activity, live=False)
     if drafts:
         recalculate_enrolled_students(batch)
     result = Response({'batch_id': batch.id, 'assessment_ids': sorted(ids), 'published_count': len(drafts)})

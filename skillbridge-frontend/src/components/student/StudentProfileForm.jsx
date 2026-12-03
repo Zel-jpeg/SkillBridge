@@ -14,6 +14,7 @@ const stayingOptions = [
 export default function StudentProfileForm({ student, fields, errors, travelOptions, travelWilling, onTravelChange,
   stayingAt, onStayingChange, homeAddress, boardingAddress, onHomeChange, onBoardingChange,
   hasBoardingAddress, mapView, onMapViewChange, mapLabel, mapCenter, geocoding, pinned, onRemovePin, map,
+  needsPinConfirmation,
   saving, saved, saveError, onSave, stickySave = true }) {
   const navigate = useNavigate()
   const [editingHome, setEditingHome] = useState(false)
@@ -84,6 +85,10 @@ export default function StudentProfileForm({ student, fields, errors, travelOpti
             <p className="profile-map-status" role="status">{geocoding ? `Locating ${mapLabel}…` : mapCenter?.approximate ? 'Address lookup unavailable; showing default Panabo view. Your pin is unchanged.' : `Centered on ${mapLabel}`}</p>
             {map}
             <p className="profile-map-status">{pinned ? `Pinned · ${pinned.lat.toFixed(5)}, ${pinned.lng.toFixed(5)}` : 'No pin set — tap the map above to place one.'}</p>
+            {needsPinConfirmation && <p className="profile-pin-help">
+              Your OJT stay changed. Check or move the pin, then select Save changes to confirm it.
+            </p>}
+            {errors.pin && <p role="alert" className="profile-error">{errors.pin}</p>}
             <div className="profile-pin-help"><p>{hasBoardingAddress ? 'Both addresses are saved. Only one pin is used for partner distances.' : 'Your saved pin is used to calculate partner distances.'}</p><p className="mt-1">{hasBoardingAddress ? 'Map view only changes the area shown. ' : ''}Tap the map or drag the pin to move it.</p></div>
           </section>
         </div>

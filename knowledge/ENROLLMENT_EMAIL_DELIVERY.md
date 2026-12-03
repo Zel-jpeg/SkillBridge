@@ -4,6 +4,11 @@ Implemented locally 28 October 2026. Hosted rollout and real mailbox verificatio
 remain separate. No real messages, production migrations or new hosting services
 were triggered during implementation.
 
+On 1 December 2026, newly generated enrollment and account messages began using
+the [shared SkillBridge email card](../skillbridge-backend/api/templates/email/skillbridge.html)
+from the instructor approval notice. The message and action match the workflow.
+Saved outbox messages keep the content recorded when they were queued.
+
 ## Staff behavior
 
 Enrollment review offers **Send now** (default) or **Send later**. Both preserve the

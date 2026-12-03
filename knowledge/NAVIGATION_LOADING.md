@@ -313,7 +313,7 @@ All frontend paths below are relative to `skillbridge-frontend/`.
 | `src/hooks/instructor/useInstructorAssessments.js` | Shared restricted GETs, retryable question errors and obsolete-selection guard |
 | `src/hooks/usePlacements.js` | Expose independent readiness for safe rendering/actions |
 | `src/pages/auth/LoginPage.jsx` | Shared Axios auth; bounded dashboard-first handoff; approval/setup bypass |
-| `src/pages/auth/AdminLogin.jsx` | Bounded dashboard preparation and distinct unavailable/credential errors |
+| `src/pages/auth/PasswordLogin.jsx` | Bounded dashboard preparation and distinct unavailable/credential errors |
 | `src/pages/admin/AdminDashboard.jsx` | Independent statistics and recommendation states |
 | `src/pages/admin/AdminUsers.jsx` | Guard list/counts while loading or failed |
 | `src/pages/admin/AdminAssessments.jsx` | Guard list/counts, selected roster and authorized questions independently |

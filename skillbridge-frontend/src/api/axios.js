@@ -43,7 +43,7 @@ api.interceptors.response.use(response => {
 }, async error => {
   sanitizeApiError(error)
   const config = error.config
-  if (error.response?.status !== 401 || !config?._sbToken || isAuthenticationRequest(config.url)) throw error
+  if (error.response?.status !== 401 || !config?._sbToken || config._sbSkipRenewal || isAuthenticationRequest(config.url)) throw error
   if (config._sbRetried) {
     if (readBrowserSession().id === config._sbSession?.id && config._sbToken === localStorage.getItem('sb-token')) {
       window.dispatchEvent(new Event('auth:expired'))

@@ -88,17 +88,29 @@ def enqueue(user, subject, body, html_body=None, *, enrollment=None, actor=None,
 
 
 def enrollment_content(student, batch):
-    from .views import get_student_enrollment_email_html
+    from .email_templates import get_student_enrollment_email_html
     frontend = settings.FRONTEND_URL.rstrip('/')
+    manual = student.sign_in_method == 'manual'
+    html = get_student_enrollment_email_html(student.name, batch.instructor.name, batch.name, frontend, manual=manual)
+    if manual:
+        return (
+            'You have been enrolled in SkillBridge',
+            f'Hi {student.name}, you have been enrolled in {batch.name}. Sign in at {frontend}/login '
+            'using your existing SkillBridge email and password.',
+            html,
+        )
     return (
         'You have been enrolled in SkillBridge — Complete your OJT Assessment',
         f'Hi {student.name}, your OJT instructor {batch.instructor.name} has enrolled you in {batch.name}. '
         f'Sign in with your DNSC Google account at {frontend}/login to take your assessment.',
-        get_student_enrollment_email_html(student.name, batch.instructor.name, batch.name, frontend),
+        html,
     )
 
 
 def eligible(notice):
+    from .account_credentials import SECRET_MAIL, mail_recipient_is_current
+    if notice.key.startswith((SECRET_MAIL, 'account-message:')):
+        return mail_recipient_is_current(notice)
     user = notice.student
     if user is None or not user.is_active or user.email.casefold() != notice.recipient.casefold():
         return False
@@ -219,13 +231,19 @@ def _allowance():
 
 
 def _submit(notice):
+    from cryptography.fernet import InvalidToken
+    from .account_credentials import mail_contents
+    try:
+        body, html_body = mail_contents(notice)
+    except (InvalidToken, ValueError, TypeError):
+        return 'failed', 'configuration', None, ''
     try:
         response = requests.post('https://api.brevo.com/v3/smtp/email',
             headers={'api-key': settings.BREVO_API_KEY, 'accept': 'application/json'},
             json={'sender': {'name': 'SkillBridge', 'email': parseaddr(settings.BREVO_SENDER_EMAIL)[1]},
                   'to': [{'email': notice.recipient, 'name': notice.recipient_name}],
-                  'subject': notice.subject, 'textContent': notice.body,
-                  **({'htmlContent': notice.html_body} if notice.html_body else {}),
+                  'subject': notice.subject, 'textContent': body,
+                  **({'htmlContent': html_body} if html_body else {}),
                   'headers': {'idempotencyKey': str(notice.pk)}, 'tags': [f'sb-{notice.pk}']},
             timeout=(5, 15), allow_redirects=False)
     except requests.ConnectTimeout:
@@ -325,6 +343,13 @@ def process_one():
         control.heartbeat_at = now
         control.save()
     try:
+        from .account_credentials import SECRET_MAIL
+        from .models import AccountChallenge
+        expired = AccountChallenge.objects.filter(expires_at__lte=now, consumed_at__isnull=True)
+        expired_keys = [f'{SECRET_MAIL}{pk}' for pk in expired.values_list('pk', flat=True)]
+        if expired_keys:
+            EmailNotice.objects.filter(key__in=expired_keys).exclude(body='').update(body='', html_body='')
+            expired.update(consumed_at=now)
         # A dead process may have submitted its claimed message. Never blindly replay it.
         stale = list(EmailNotice.objects.filter(status='sending', lease_until__lte=now))
         for notice in stale:
@@ -376,11 +401,15 @@ def process_one():
                 return 0
             if not eligible(notice):
                 notice.status, notice.reason = 'cancelled', 'eligibility_changed'
+                if notice.key.startswith(SECRET_MAIL):
+                    notice.body = notice.html_body = ''
                 notice.save()
                 publish(notice.batch_id_snapshot)
                 return 1
             if EmailNotice.objects.filter(student=notice.student, recipient__iexact=notice.recipient, suppressed=True).exists():
                 notice.status, notice.reason = 'failed', 'blocked'
+                if notice.key.startswith(SECRET_MAIL):
+                    notice.body = notice.html_body = ''
                 notice.save()
                 publish(notice.batch_id_snapshot)
                 return 1
@@ -411,6 +440,8 @@ def process_one():
                     if notice.attempts >= 5:
                         notice.status = 'failed'
                 apply_events(notice)
+                if notice.key.startswith(SECRET_MAIL) and notice.status not in ('retry', 'quota'):
+                    notice.body = notice.html_body = ''
                 notice.save()
             EmailAttempt.objects.create(notice=notice, status=status, reason=reason, http_status=http_status)
             if reason in ('configuration', 'quota', 'rate_limit'):

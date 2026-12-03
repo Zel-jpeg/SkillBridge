@@ -219,6 +219,7 @@ class RealtimePilotTests(APITestCase):
                     post.assert_not_called()
                 self.assertEqual(post.call_count, 1)
                 self.assertIn(quote(recipient_topic(self.teacher, configuration()), safe=''), post.call_args.args[0])
+                self.assertTrue({'activity', 'notifications'} <= set(post.call_args.kwargs['json']['topics']))
         self.assertEqual(published_state, [(True, True, {'type', 'topics', 'event_id'})])
 
     @override_settings(REALTIME_PILOT_PUBLISH_ENABLED=True)

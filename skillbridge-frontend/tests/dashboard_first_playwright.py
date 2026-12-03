@@ -72,7 +72,7 @@ class SignIn:
         await context.route('**/*', request)
         page = await context.new_page()
         page.on('pageerror', lambda error: self.errors.append(str(error)))
-        await page.goto(BASE + ('/admin/login' if self.role == 'admin' else '/login'))
+        await page.goto(BASE + ('/login/password' if self.role == 'admin' else '/login'))
         await page.wait_for_load_state('networkidle')
         # Isolate the data barrier from variable development-server transforms.
         if warm_code:
@@ -82,7 +82,7 @@ class SignIn:
 
     async def click(self, page):
         if self.role == 'admin':
-            await page.get_by_placeholder('Enter your admin email', exact=False).fill('synthetic@dnsc.edu.ph')
+            await page.get_by_label('Sign-in email').fill('synthetic@dnsc.edu.ph')
             await page.get_by_placeholder('Enter your password', exact=True).fill('synthetic')
             await page.get_by_role('button', name='Sign in', exact=True).click()
         else:
@@ -206,7 +206,7 @@ async def slow_failure_and_cancellation(browser, checks, metrics):
     await page.emulate_media(reduced_motion='reduce')
     await expect(page.locator('.sb-session-card')).to_have_css('animation-name', 'none')
     await page.wait_for_timeout(1650)
-    assert page.url.endswith('/admin/login')
+    assert page.url.endswith('/login/password')
     await expect(page.get_by_role('button', name='Sign in', exact=True)).to_be_enabled()
     checks.append('Session expiry cancels the older handoff and releases the sign-in button')
     await context.close()
@@ -223,7 +223,7 @@ async def slow_failure_and_cancellation(browser, checks, metrics):
     context, page = await fixture.context(browser)
     await fixture.click(page)
     await expect(page.get_by_text('Preparing your dashboard…', exact=True)).to_be_visible()
-    await page.get_by_role('button', name='Back to student / instructor login', exact=False).click()
+    await page.get_by_role('link', name='Back to sign-in options').click()
     await page.wait_for_url('**/login')
     await page.wait_for_timeout(1650)
     assert page.url == BASE + '/login'

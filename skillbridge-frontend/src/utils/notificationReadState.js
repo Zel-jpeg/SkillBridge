@@ -57,6 +57,35 @@ export function createNotificationReadStore(getStorage, clock = Date.now) {
     return cache.get(owner)
   }
   function emit() { listeners.forEach(listener => listener()) }
+  function updateReads(entries, owner, read) {
+    const current = getSnapshot()
+    // Late actions from a retired session cannot change the current account.
+    if (owner !== current.owner || !entries.length) return
+    const source = storage()
+    let reads = new Map(current.reads)
+    if (owner && source && current.persisted !== false) {
+      try { reads = new Map(parseNotificationReads(source.getItem(owner), clock())) } catch { /* Keep memory state. */ }
+    }
+    for (const entry of entries) {
+      const fingerprint = notificationFingerprint(entry)
+      if (read) {
+        reads.set(fingerprint, clock())
+      } else {
+        reads.delete(fingerprint)
+        reads.delete(notificationFingerprint(entry, true))
+      }
+    }
+    const next = parseNotificationReads(JSON.stringify([...reads]), clock())
+    let persisted = false
+    try {
+      if (owner && source) {
+        source.setItem(owner, JSON.stringify(next))
+        persisted = true
+      }
+    } catch { /* Keep the live in-memory state. */ }
+    cache.set(owner, { owner, reads: next, persisted })
+    emit()
+  }
   return {
     getSnapshot,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
@@ -66,18 +95,7 @@ export function createNotificationReadStore(getStorage, clock = Date.now) {
       else return
       emit()
     },
-    markRead(entries, owner) {
-      const current = getSnapshot()
-      // A stale click from a retired account cannot mark the next account's items.
-      if (owner !== current.owner || !entries.length) return
-      let latest = []
-      try { latest = parseNotificationReads(storage()?.getItem(owner), clock()) } catch { /* Blocked storage. */ }
-      const reads = new Map([...current.reads, ...latest])
-      for (const entry of entries) reads.set(notificationFingerprint(entry), clock())
-      const next = parseNotificationReads(JSON.stringify([...reads]), clock())
-      cache.set(owner, { owner, reads: next })
-      try { if (owner) storage()?.setItem(owner, JSON.stringify(next)) } catch { /* Keep the live in-memory state. */ }
-      emit()
-    },
+    markRead(entries, owner) { updateReads(entries, owner, true) },
+    markUnread(entries, owner) { updateReads(entries, owner, false) },
   }
 }

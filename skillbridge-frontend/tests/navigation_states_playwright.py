@@ -214,7 +214,7 @@ async def hidden_logout(browser, checks):
     await page.get_by_role('button', name='Open profile menu', exact=True).click()
     await page.get_by_role('button', name='Log out', exact=True).click()
     await page.get_by_role('dialog').get_by_role('button', name='Log out', exact=True).click()
-    await page.wait_for_url('**/admin/login')
+    await page.wait_for_url('**/login/password')
     count = len(fixture.events)
     await page.wait_for_timeout(1000)
     assert len(fixture.events) == count
@@ -331,7 +331,7 @@ async def forms_and_account_switch(browser, checks):
     await page.wait_for_timeout(300)
     assert len(fixture.events) == count
     await page.get_by_role('button', name='Sign in again', exact=True).click()
-    await page.wait_for_url('**/admin/login')
+    await page.wait_for_url('**/login/password')
     checks.append('Expired optional request stops preparation and uses the existing session-expiry flow')
     await context.close()
 

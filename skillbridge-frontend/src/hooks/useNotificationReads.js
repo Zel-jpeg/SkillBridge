@@ -27,5 +27,6 @@ export function useNotificationReads(entries) {
     isRead,
     unread: entries.filter(entry => !isRead(entry)),
     markRead: items => store.markRead(items, snapshot.owner),
+    markUnread: items => store.markUnread(items, snapshot.owner),
   }
 }

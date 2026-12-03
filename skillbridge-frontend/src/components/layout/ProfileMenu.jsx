@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useApi } from '../../hooks/useApi'
 import { useSession } from '../../context/SessionContext'
-import { logoutSession } from '../../api/logout'
+import { signOut } from '../../api/logout'
 import { ROLE_METADATA, profileIdentity, readCachedUser } from '../../navigation/navigation'
 import { LogoutIcon, ThemeIcon, UserIcon } from '../Icons'
 import ModalLayer from './ModalLayer'
@@ -23,6 +23,7 @@ export default function ProfileMenu({ role, open, onToggle, onClose, student }) 
   const [failedPhoto, setFailedPhoto] = useState(null)
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
   const [logoutOpen, setLogoutOpen] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
   const ref = useRef(null)
   const trigger = useRef(null)
   const closeLogout = useCallback(() => setLogoutOpen(false), [])
@@ -67,8 +68,8 @@ export default function ProfileMenu({ role, open, onToggle, onClose, student }) 
     {logoutOpen && !expired && <ModalLayer labelId="sb-logout-title" onClose={closeLogout} restoreRef={trigger} className="sb-logout-layer">
       <div className="sb-logout-dialog">
         <h2 id="sb-logout-title">Log out of SkillBridge?</h2>
-        <p>You can always log back in using your {role === 'student' ? 'DNSC Google ' : ''}account.</p>
-        <div className="sb-dialog-actions"><button type="button" onClick={closeLogout}>Cancel</button><button type="button" className="sb-confirm-logout" onClick={() => logoutSession(navigate, role)}>Log out</button></div>
+        <p>You can sign in again using your usual SkillBridge sign-in method.</p>
+        <div className="sb-dialog-actions"><button type="button" disabled={signingOut} onClick={closeLogout}>Cancel</button><button type="button" className="sb-confirm-logout" disabled={signingOut} onClick={() => { setSigningOut(true); signOut(navigate, role) }}>{signingOut ? 'Signing out…' : 'Log out'}</button></div>
       </div>
     </ModalLayer>}
   </>

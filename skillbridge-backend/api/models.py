@@ -91,6 +91,15 @@ class User(AbstractBaseUser, PermissionsMixin):
     is_active    = models.BooleanField(default=True)
     is_staff     = models.BooleanField(default=False)
     created_at   = models.DateTimeField(auto_now_add=True)
+    login_method = models.CharField(max_length=8, blank=True, default='', db_default='')
+    google_subject = models.CharField(max_length=255, unique=True, null=True, blank=True)
+    email_verified_at = models.DateTimeField(null=True, blank=True)
+    temporary_password_until = models.DateTimeField(null=True, blank=True)
+    verified_recovery_email = models.EmailField(blank=True, default='', db_default='')
+
+    @property
+    def sign_in_method(self):
+        return self.login_method or ('manual' if self.role == 'admin' else 'google')
 
     # ↓ These two lines fix the clash
     groups = models.ManyToManyField(
@@ -747,9 +756,79 @@ class ManagementAction(models.Model):
     batch_id_snapshot = models.PositiveBigIntegerField(null=True, blank=True, db_index=True)
     metadata = models.JSONField(default=dict)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    actor_name_snapshot = models.CharField(max_length=255, blank=True, default='', db_default='')
+    actor_role = models.CharField(max_length=20, blank=True, default='', db_default='')
+    description = models.CharField(max_length=400, blank=True, default='', db_default='')
+    status = models.CharField(max_length=20, default='success', db_default='success')
+    source_key = models.CharField(max_length=120, null=True, blank=True, unique=True)
 
     class Meta:
         ordering = ['-created_at', '-id']
+        indexes = [
+            models.Index(fields=['actor', '-created_at', '-id'], name='audit_actor_created_idx'),
+        ]
+
+
+class UserNotification(models.Model):
+    """A durable, independently readable delivery to one SkillBridge account."""
+
+    recipient = models.ForeignKey(User, on_delete=models.CASCADE, related_name='notifications')
+    batch = models.ForeignKey(Batch, null=True, blank=True, on_delete=models.CASCADE)
+    activity = models.ForeignKey(ManagementAction, null=True, blank=True, on_delete=models.SET_NULL)
+    announcement = models.ForeignKey('Announcement', null=True, blank=True, on_delete=models.CASCADE)
+    source_key = models.CharField(max_length=160)
+    kind = models.CharField(max_length=30)
+    title = models.CharField(max_length=255)
+    message = models.CharField(max_length=400, blank=True)
+    destination = models.CharField(max_length=255, blank=True)
+    notified_at = models.DateTimeField(default=timezone.now)
+    read_at = models.DateTimeField(null=True)
+    first_opened_at = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ['-notified_at', '-id']
+        constraints = [
+            models.UniqueConstraint(fields=['recipient', 'source_key'], name='notification_recipient_source_uniq'),
+        ]
+        indexes = [
+            models.Index(fields=['recipient', '-notified_at', '-id'], name='notice_recipient_time_idx'),
+        ]
+
+
+class AccountChallenge(models.Model):
+    """One-use, purpose-bound account changes. Tokens are stored as digests."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey(User, on_delete=models.CASCADE, related_name='account_challenges')
+    purpose = models.CharField(max_length=20)
+    recipient = models.EmailField()
+    state = models.JSONField(default=dict)
+    digest = models.CharField(max_length=64, unique=True)
+    expires_at = models.DateTimeField(db_index=True)
+    consumed_at = models.DateTimeField(null=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['account', 'purpose'], name='account_challenge_scope_idx')]
+
+
+class Announcement(models.Model):
+    """A staff-published post with audience rules evaluated when users read it."""
+
+    publisher = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+    publisher_name = models.CharField(max_length=255)
+    title = models.CharField(max_length=120)
+    message = models.TextField()
+    audience = models.CharField(max_length=12)
+    audience_role = models.CharField(max_length=20, blank=True)
+    program = models.ForeignKey(Program, null=True, blank=True, on_delete=models.PROTECT)
+    batches = models.ManyToManyField(Batch, blank=True)
+    important = models.BooleanField(default=False)
+    published_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(null=True)
+    withdrawn_at = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ['-published_at', '-id']
 
 
 class EmailNotice(models.Model):

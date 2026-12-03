@@ -108,7 +108,7 @@ export default function EnrolledStudents() {
         }
       }} /></Suspense>}
       {showModal && <EnrollModal batchId={activeBatchId} onClose={() => setShowModal(false)} onEnrolled={handleEnroll} />}
-      {selectedStudent && <StudentModal student={selectedStudent} instructorName={instructor.name} isArchived={isArchived} onClose={() => setSelectedStudent(null)} onToggleRetake={handleToggleRetake} />}
+      {selectedStudent && <StudentModal student={selectedStudent} instructorName={instructor.name} isArchived={isArchived} accessBatchId={activeBatchId} onClose={() => setSelectedStudent(null)} onToggleRetake={handleToggleRetake} />}
 
       {/* Archive confirmation */}
       {showArchiveConf && (

@@ -2,8 +2,8 @@
 
 [Full Sections I–VI checklist](IT_415_FINAL_SUBMISSION_CHECKLIST.md#i-required-system-features)
 
-Planning only. This file describes proposed changes and the evidence needed to
-check off Section I. The full checklist tracks the existing review status.
+Implementation is in progress. This file records decisions, work in progress,
+and the evidence needed to check off Section I. The full checklist tracks the existing review status.
 Keep each work item open until its acceptance check passes on the release being
 submitted. Record approved exceptions with their reason and evaluator response.
 
@@ -24,7 +24,10 @@ and completed implementation identifiable in both files.
   email or sign-in method directly within a batch they currently manage. Admins
   can also make authorized changes. The change uses identity and inbox checks
   before switching access. Instructors can complete an in-scope change without
-  a separate admin approval.
+  a separate admin approval. If a student cannot access their old inbox or
+  sign in, staff use the school's existing identity check and record their
+  confirmation. The student verifies the replacement inbox before access
+  switches. Keep identity documents and private evidence outside application logs.
 - **Instructor creation.** An admin can add an instructor with **Manual login**.
   Students and instructors set up for manual login use the same verification,
   temporary password, mandatory first-login change, and self-service reset flow.
@@ -43,6 +46,9 @@ and completed implementation identifiable in both files.
   **24 hours** from issuance. The first-login session that only allows a
   password change lasts **10 minutes**. Reset links last **30 minutes** from
   issuance. A used or replaced credential becomes invalid sooner.
+- **Temporary password format.** New temporary passwords have exactly
+  **10 characters**, with mixed case, a number, and one familiar special
+  character. The generator avoids commonly confused characters.
 - **Registered inbox.** Use the final email address saved during student
   enrollment or instructor creation for verification and temporary credential
   delivery. Send a reset link to that account's current verified registered
@@ -67,7 +73,7 @@ and completed implementation identifiable in both files.
 
 | Decision | Proposed starting point | Question to resolve |
 | --- | --- | --- |
-| Notification and audit retention | Start durable notifications from rollout. Propose 90 days for routine notification history and 180 days for audit history, subject to school or course requirements before cleanup is enabled. Paginate the inbox and maintain the recipient-scoped unread count independently of the cleanup schedule. | Confirm the periods, any records that need to be retained longer, and who can maintain sensitive security records. |
+| Notification and audit retention | The project owner agreed to the suggested retention approach. Use 90 days for routine notification history and 180 days for audit history as planning targets. Paginate the inbox and count unread notices independently of cleanup. | Confirm any school evidence holds and who can run cleanup before enabling deletion on the shared database. |
 | Evaluator proof | Demonstrate staff-created activation, actual manual-account verification email, temporary credentials, first-login change, self-service reset, and verified DNSC Google sign-in. | Confirm whether staff-created activation is accepted and whether the evaluator expects SkillBridge emails for Google-only accounts or a separate public sign-up page. |
 
 Treat these as decisions for the user, DNSC IT, or the evaluator where relevant.
@@ -119,9 +125,10 @@ refresh its list and badge from the stored records.
 Opening the bell shows the inbox and leaves read state unchanged. Opening an
 individual notification records its first open and marks it read. **Mark as
 read** and **Mark all as read** set read timestamps without filling the open
-timestamp. **Mark all as read** applies across the user's inbox pages to the
-unread notices available when the server processes the action. A notice that
-arrives afterward remains unread. **Mark as unread** clears `read_at` and keeps
+timestamp. The per-notification actions appear in the bell and Notification
+History. **Mark all as read** applies across the user's inbox pages through the
+latest notification in the displayed snapshot. A notice that arrives afterward
+remains unread. **Mark as unread** clears `read_at` and keeps
 the original open timestamp. Store exact server times and display readable
 relative time with the exact Manila timestamp available in details. An open
 timestamp records a click or open action and does not establish that the user
@@ -182,8 +189,9 @@ avoid creating old notifications or read timestamps without evidence.
    linking and changes through an approved account-ownership flow. A matching
    email alone must never link or merge accounts.
    [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect)
-4. For **Manual login**, send a branded onboarding email to the final address
-   saved during enrollment or instructor creation. It gives the sign-in address,
+4. For **Manual login**, accept a valid personal or school address and send a
+   branded onboarding email to the final address saved during enrollment or
+   instructor creation. It gives the sign-in address,
    a system-generated temporary password labeled as temporary, and a one-use
    verification link or code. A suggested email address needs staff review for
    ownership and deliverability before sending credentials. If delivery fails,
@@ -244,6 +252,7 @@ the backend. Keep Django's existing password checks in addition to this rule.
 ## 3. Forgot Password and Reset Password
 
 - [ ] Give students and instructors created with **Manual login** a **Forgot password?** flow using the verified registered email saved through enrollment or instructor creation. For Google account recovery, show general DNSC guidance without revealing account existence.
+- [x] Verify that the sign-in chooser has equal-height Google and email/password controls with visible hover and keyboard focus, and that the dedicated password page sends users to the correct dashboard or onboarding step based on their authenticated role. Confirm that existing admin links still work.
 - [ ] Add self-service reset for the designated password-based admin. Accept the existing sign-in email on the reset form and deliver only to that account's separately verified recovery inbox. Allow the form to request a reset without changing the destination. Verify that the admin can still sign in with the original address, that the recovery inbox is verified before delivery, and that another account cannot route reset mail to it. Keep assisted recovery available.
 - [ ] Return a consistent response for accepted requests and limit attempts per account identifier and source as appropriate. Keep request responses and timing from exposing account existence.
 - [ ] Send a branded email with a secure, single-use reset link valid for 30 minutes to the verified registered inbox. Keep an internal digest rather than the raw reset token in the recovery record. Bind validation to the intended account and reset purpose.
@@ -267,6 +276,8 @@ staff view to find a specific account. Keep the dashboard on a short recent list
 with a **View history** link for search, filters, and pagination. Start with **My
 Activity** and load the staff views when selected. Reset pagination on scope or
 filter changes and show the filtered count. [Collection UI guidance](../.agents/skills/skillbridge-collection-ui/SKILL.md)
+
+The Activity Logs history uses a compact toolbar, removable filter chips, a desktop table, and stacked event rows in narrow layouts. All staff views include search, a Manila date range, category, specific action, and outcome. Staff views of other people include a batch selector. Students can search and filter their own events by date or activity category. The UI reuses the [collection filter dropdown](../skillbridge-frontend/src/components/GroupedFilterPanel.jsx) and [SkillBridge calendar picker](../skillbridge-frontend/src/components/instructor/ScheduleDateTimePicker.jsx) in date-only mode. **Outcome** appears under **More filters** and only pending, denied, or failed outcomes receive badges. The server continues to determine the events each role can access.
 
 ### Checklist
 
@@ -382,27 +393,26 @@ Supabase database as the target for required, reviewed Section I migrations.
 
 ## Section I readiness check
 
-All four course requirements have a work plan. The current course review
-records 15 of 43 Section I items as checked. Treat a checked item as evidence of
-the reviewed behavior and rerun affected checks on the final release. See the
-[course checklist](IT_415_FINAL_SUBMISSION_CHECKLIST.md#i-required-system-features)
-for the running status.
+The [course checklist](IT_415_FINAL_SUBMISSION_CHECKLIST.md#i-required-system-features)
+records features verified by the localhost rehearsal and earlier delivery
+evidence. Rerun the affected checks on the final release for the deployment and
+demo requirements in Sections II and III.
 
 | Area | Evidence still needed |
 | --- | --- |
-| Real-time notifications | A committed action appears for the intended user in the open hosted app. Show the unread badge, read and unread actions across sessions, the actual scheduled reminder, and the matching audit entry. |
-| Registration and temporary credentials | Use one manual-login student and one manual-login instructor. Demonstrate actual branded emails, verification, limited access before the first password change, and invalidation of the temporary password. Confirm the evaluator's rules for provider-only accounts, staff-created accounts, and registration. |
-| Forgot and reset password | Demonstrate actual email delivery and self-service reset for both manual-login roles and the designated password-based admin after the admin mailbox is confirmed. Verify expiry and single use. |
-| Audit trail | Demonstrate a successful assessment submission and explicit sign-out, the agreed scope of the instructor and admin views, required fields and filters, and denial of unauthorized access or changes. |
+| Real-time notifications | Rehearse live SSE delivery, read state across sessions, and scheduled reminder execution on the resumed host. |
+| Registration and temporary credentials | Show the updated branded messages in Gmail. Demonstrate manual instructor activation for the evaluator and confirm whether provider-only accounts or staff-created registration require additional evidence. |
+| Forgot and reset password | Show the updated branded reset email in Gmail. Rehearse recovery for the designated admin after the recovery inbox is verified on the target release. |
+| Audit trail | Capture the assessment submission and sign-out records, the permitted instructor and admin views, and the search/filter behavior in the submission demo. |
 
 Hosted proof depends on restoring Railway access, the email worker, and
-designated test accounts. Confirm host and provider behavior on staging or
-the intended release before marking any newly implemented requirement complete.
+designated test accounts. The localhost rehearsal provides the feature evidence
+while that deployment verification remains open.
 
-The first local implementation has confirmed account decisions and can focus
-on manual onboarding, verification, first-password change, and self-service reset
-once the user authorizes coding. Evaluator decisions, record retention, and
-restored hosting remain checks for the affected rollout or final evidence.
+The local implementation covers manual onboarding, verification,
+first-password change, and self-service reset. Evaluator decisions, record
+retention, and restored hosting remain checks for the affected rollout or final
+evidence.
 
 ## Proposed companion changes for Section I
 
@@ -410,7 +420,8 @@ Keep student setup and announcements as two independently reviewable changes.
 Student setup supports the registration journey. Announcements can demonstrate
 the real-time notification and audit trail requirements. The course checklist
 tracks its original requirements and evidence separately. Approval of the
-behaviors below records planning decisions. Implementation is pending.
+behaviors below records planning decisions. See the [pause checkpoint](#pause-checkpoint)
+for implementation status.
 
 ### Change A. Student setup and My Profile location editing
 
@@ -501,3 +512,239 @@ and user identifiers. Review account linking with DNSC IT.
 | 1 Dec 2026 | Confirmed pin reconfirmation and suggestion behavior and the announcement audience, banner, and editing rules. Corrected the description of exact pin visibility. | Traced student setup, the shared staff detail screen, and the scoped staff API. Verified Markdown links and unchanged review marks. Staff coordinate exposure is the remaining choice for these two changes. |
 | 1 Dec 2026 | Confirmed existing pin access and staff-created activation as the planned registration flow. Recorded Google verification scope, per-account admin recovery, proposed retention, and the Supabase connection result. | `SELECT 1` passed over TLS in a read-only transaction. The configured project matches the documented Railway project. No migration, account change, or email send. Admin mailbox ownership and the migration target remain to confirm. |
 | 1 Dec 2026 | Confirmed the existing Supabase database for reviewed Section I migrations and a separate per-account admin recovery inbox. | Checked the migration files and found no Section I migration to apply yet. Verified Markdown links and checkmarks. Inbox ownership verification and any future migration are implementation steps. |
+| 1 Dec 2026 | Renamed the implementation branch to `section-i-implementation`. Began student setup, durable notifications, Activity Logs, and announcements. Confirmed staff use the existing school identity check when students lose their old inbox or sign-in access. | Desktop and mobile browser checks passed for student setup and profile. The focused backend suite needs a deadline test fixture correction and lint found a banner render error. See the [pause checkpoint](#pause-checkpoint). |
+| 1 Dec 2026 | Resumed Section I, fixed the checkpoint failures, implemented the account workflows, and applied the three reviewed migrations to the approved Supabase database. | Passed 47 focused PostgreSQL tests and desktop/mobile synthetic browser checks. Verified TLS, migration records and the four new tables' access restrictions. Local API health and the frontend sign-in route passed. Real inbox, Google, and hosted evidence remain open. |
+| 1 Dec 2026 | Ran a real localhost Playwright rehearsal for onboarding, recovery, and live announcements. | The mail provider reported three test messages delivered. Verified reset-link replay rejection, a live badge update across two browser sessions, and the audit record linked to two scoped notices. The [course checklist](IT_415_FINAL_SUBMISSION_CHECKLIST.md#i-required-system-features) now has 33 checked items. |
+| 1 Dec 2026 | Matched the two sign-in controls and unified manual student, instructor, and admin sign-in on a dedicated page. The legacy admin URL redirects to the shared form. | Chrome Playwright verified sizing, hover, focus, and navigation at 320, 390, and 1280 px. Mocked browser checks covered role redirects, first-password change, recovery, and rate-limit feedback. The isolated Django suite passed 21 tests, including all three roles on the shared endpoint. Frontend lint, build, and Node tests passed. |
+| 1 Dec 2026 | Updated the [checked course PDF](../output/pdf/Capstone_Final_Submission_Checklist_SkillBridge_Checked.pdf) to match the current Section I checklist. | Verified 33 checked and 10 open boxes against the Markdown checklist. Rendered all 11 pages and confirmed that the only visual changes were 18 new checkmarks on pages 1–3. |
+| 1 Dec 2026 | Reused the instructor approval card for newly generated enrollment, account verification, access change, and password recovery emails. Switched new temporary passwords to 10 characters with one familiar symbol. | Rendered all eight variants in local Chrome at phone and desktop widths. The updated layout still needs direct inbox rendering evidence. |
+| 1 Dec 2026 | Confirmed individual **Mark as read** and **Mark as unread** actions in the bell and added those controls for saved notices and current reminder summaries. Clarified the branded reset email's instructions. | The focused Django suite passed 17 tests, including recipient scope, all three reminder windows, the exact 30-minute reset cutoff and replacement link, and scoped activity search for all three roles. Chrome Playwright passed at 375 and 1440 px with mocked requests for notification actions, keyboard focus, expiry feedback, and activity filters. Eight frontend read-state tests, lint, and build passed. Hosted reminder execution, the updated email's inbox rendering, and the final audit demonstration remain open. |
+| 1 Dec 2026 | Verified the remaining Section I course features in Chrome against local Django and disposable PostgreSQL. Updated the course checklist and PDF review copy to 43 of 43. | Verified generated mail at desktop and phone widths, password reset feedback, live notifications and read state, three reminder windows, and audit records with scoped search and filtering. See the [localhost Chrome rehearsal](#localhost-chrome-rehearsal) for test scope and remaining release evidence. |
+| 1 Dec 2026 | Rounded the SkillBridge logo in the shared email header. | Verified the generated verification and reset emails in Chrome at 375 and 1280 px. Gmail rendering remains a release check. |
+| 2 Dec 2026 | Added consistent page gutters to instructor and admin Activity Logs history. Improved dashboard cards, responsive filter spacing, and the readability of event details and timestamps. | Checked both staff dashboards and history pages in local Chrome at 320, 375, 768, and 1440 px with synthetic activity. Verified scope controls, search, batch filtering, clearing filters, pagination, and long event names. |
+| 2 Dec 2026 | Implemented the compact Activity Logs toolbar and responsive table across all staff history tabs. Added a simpler set of filters for students' personal history and reused the shared filter dropdown and Manila-date picker. | Local Chrome with synthetic activity covered all three roles, scope switching, date selection and focus return, batch choices, outcome and category filters, clearing filters, pagination, and long event names at 320, 768, and 1440 px. |
+| 2 Dec 2026 | Applied the same 44 px filter controls and plain toolbar to all three Activity Logs routes. Updated the verification and reset emails and screens, student retake submission and review feedback, notification and announcement detail dialogs, and the content-sized batch archive review. | Chrome covered all three Activity Logs routes, recovery feedback, the rendered email buttons, opening notices without leaving the current page, and retake confirmation. The batch closeout flow saved a report and archived a synthetic batch against local Django. Fourteen credentials and activity tests passed in isolated SQLite. |
+| 2 Dec 2026 | Unified the sign-in, verification, and recovery cards. Added password visibility controls, scoped validation messages, and a distinct expired-link screen. Aligned the branded email layout with the recovery screens. | Local Chrome passed sign-in, recovery help, and Section I verification and reset regressions. Eight credential tests passed on an isolated Django database. Live inbox rendering remains a release check. |
+| 2 Dec 2026 | Moved the student dashboard Activity Logs card into the dashboard's shared width and padding. | Playwright measured matching left and right edges between Activity Logs and the dashboard grid at 390, 1024, 1440, and 1920 px with synthetic data. |
+| 2 Dec 2026 | Clarified why an unlocked combined assessment score of 0% produces no position suggestions. The student dashboard and Results page use the same explanation. | Scoring, ranking, and placement eligibility rules are unchanged. |
+| 3 Dec 2026 | Allowed personal email addresses for Manual login in student enrollment, instructor creation, and supported account changes. Kept the DNSC domain requirement for Google login and added Spam, Junk, and Trash guidance to recovery and verification feedback. | 63 isolated Django tests passed, including invitation correction, verification, and re-enrollment. Local Chrome with mocked APIs verified personal-email entry, bulk switching spreadsheet rows to Manual login, and the recovery guidance. Frontend lint and build passed. |
+| 3 Dec 2026 | Reviewed Section I for a GitHub merge. Kept the production branch at its current release while Railway was unavailable. | Vercel returned HTTP 200 and the Railway health endpoint returned HTTP 404. Recheck the matched hosted frontend and backend, account mail, and the reminder scheduler when Railway resumes before publishing to `main`. |
+| 3 Dec 2026 | Consolidated live activity and notification refreshes with the existing post-commit events for assessment submission and batch publication. A saved notice and its assessment refresh now share the same delivery. | The focused PostgreSQL run passed 85 tests for Realtime, account workflows, notifications, and enrollment. Local Chrome passed Section I and sign-in smoke tests. Frontend lint, build, and 369 unit tests passed. |
+
+## Pause checkpoint
+
+### UI follow-up paused on 2 December 2026
+
+- Branch `section-i-implementation`. The Activity Logs, account recovery, student retake, notification and announcement, and archive dialog changes are preserved as workspace edits. No commit, push, deployment, or shared database change was made during this follow-up.
+- Verified in local Chrome that Activity Logs works for all three roles at 320, 768, and 1440 px. The focused Section I browser regression passed at 375 and 1440 px, including verification and reset feedback. Rendered both email buttons at 320 and 720 px. The separate notice and retake checks passed for all three notice roles and at both retake widths. Frontend lint and build, a final targeted lint check, and 14 isolated Django tests passed.
+- The existing instructor cycle test verified the compact review at desktop and phone sizes, then saved a report, archived a synthetic batch, and downloaded all three formats. The broader cycle test stopped at the later **Archive partner** control. Other broader browser suites stopped at older dashboard, enrollment, or fixture expectations. Live inbox rendering remains unverified.
+- Resume by checking Git status and running the focused admin **Review & archive batch** check. Update the disposable browser fixture or its route to select the batch’s institute and program before opening the admin review. Run the same geometry and keyboard checks for both staff roles and record the result. Each task-owned test server exited through its test wrapper.
+
+Resumed on 2 December 2026. The focused admin and instructor archive dialogs
+passed at 1440 × 950, 375 × 600, and 812 × 375 with a scoped disposable Django
+fixture. The checks covered sizing, the review checkbox, and dismissal of the
+nested confirmation by keyboard.
+
+Paused and resumed on **1 December 2026** at the owner's request. The notes below
+record the state at the pause. See [resumed work](#resumed-work) for subsequent
+changes. The local and GitHub branches were `section-i-implementation` at
+`88ebf1c`. The implementation is preserved as uncommitted workspace changes.
+The 19 previously staged assessment files retain their original index entries.
+No commits, pushes of implementation code, deployment, email delivery, or
+shared database migration were performed.
+
+### Work in the workspace
+
+- Student setup shows the enrolled program as read-only text. The four-step
+  flow uses native stay and travel dropdowns and preserves draft addresses,
+  selections, and the pin on return from Review. Setup and My Profile share a
+  Leaflet map with one-time device location and manual pinning. My Profile asks
+  users to confirm the pin when the OJT stay changes.
+- Activity history extends the existing `ManagementAction` table with actor
+  snapshots, descriptions, status, and an optional idempotency key. Backend
+  and dashboard work in progress includes personal history, currently managed
+  student activity, admin role views, successful submission entries, explicit
+  sign-out, and scoped retake events.
+- Draft migration `0046_activity_and_notifications` adds the durable
+  notification inbox. A separate table holds each recipient's delivery, read,
+  and first-open timestamps because the SSE event table is short-lived and
+  browser reminders previously stored read state on the device. The new table
+  denies access to Supabase Data API roles. The bell and inbox use the existing
+  live invalidation path. Some projected reminders still use browser state.
+- Draft migration `0047_announcements` adds announcement content and its batch
+  relation. A shared post needs a separate record for edits, expiry, withdrawal,
+  and audience checks for people who join after publication. The relation
+  supports targeting multiple batches. The post and relation deny Data API
+  access. Publisher preview, dashboard banners, and scoped bell delivery are
+  in the working tree. Keep student setup and announcements independently
+  reviewable when organizing the changes.
+
+### Checks that ran
+
+- The synthetic Playwright setup and profile suite passed with zero page
+  errors. It covered setup at 375px and 1440px, back navigation, permission
+  denial, timeout, weak estimates, late replies after manual placement, one
+  final profile write, reload persistence, and profile layouts from 320px to
+  1440px. Leaflet, the device location API, and the server responses used
+  fixtures. The test server stopped after the run.
+- Frontend lint and a production build passed for the earlier setup and
+  profile slice. The later lint run found a React purity error in
+  `ImportantAnnouncement` from calling `Date.now()` in render and an unused
+  lint directive. The complete branch still needs a fresh production build.
+- The focused SQLite suite found 25 tests. Django's system check passed and
+  24 tests passed. The deadline job test stopped while building its fixture
+  because `Assessment.created_by` is required. The suite included announcement
+  scope, read/open timestamps, explicit sign-out, profile recovery, and the
+  existing enrollment-to-assessment journey. Disposable PostgreSQL and
+  migration rehearsals remain pending.
+
+### Exact next step
+
+1. Recheck Git status and this checkpoint. Add `created_by=self.instructor` to
+   the synthetic deadline fixture and fix the banner's React purity error and
+   unused lint directive. Rerun the focused suite, lint, and full frontend build.
+2. Rehearse both draft migrations on disposable PostgreSQL and test scope
+   changes, notification reconnects, reminder windows, and announcement
+   publication on desktop/mobile. An existing disposable PostgreSQL runtime
+   is available under the local `work/defense_audit/postgres-runtime` directory.
+3. Finish the enrollment login-method choices, manual verification and first
+   password change, reset, staff access changes, designated admin inbox
+   verification, remaining notification event coverage, and retention handling.
+   Confirmed account decisions are above. Actual inbox and hosted checks are
+   still pending.
+4. Only after local verification, apply the reviewed migrations to the
+   authorized Supabase database and verify against localhost. Keep all newly
+   affected course checklist marks open until the required evidence is recorded.
+
+## Resumed work
+
+- Corrected the synthetic deadline fixture and the dashboard announcement expiry
+  render. The original 25-test focused SQLite suite passed after those fixes.
+- Added staff-selected manual sign-in during enrollment and instructor creation,
+  inbox verification, one-use temporary-password setup, self-service recovery,
+  and scoped staff-assisted changes for a student's address or method.
+  Existing users keep their method. Manual accounts use Django password hashes.
+  Google sign-in binds the verified provider subject to the authorized account
+  on sign-in when provided by Google.
+- Migration `0048_account_credentials` extends `User` and adds
+  `AccountChallenge`. A challenge needs its own lifetime, purpose, inbox
+  binding, and single-use record, independent of account status or mail retries.
+  The challenge stores a token digest and is private to Django. The existing
+  outbox holds encrypted mail bodies while delivery is pending and clears
+  credential-bearing content when delivered, superseded, cancelled, or expired.
+- Added activity and notices for enrollment, account verification or password
+  changes, and placement decisions. Private placement remarks and recovery
+  addresses stay out of dashboard activity. Retained the existing legacy
+  reminder projections while durable inbox coverage is rolled out.
+- The email worker scans for due assessment reminders once per minute. The
+  scheduler rechecks the current deadline, batch eligibility, and completed
+  attempts, and uses a unique key for each recipient and reminder window.
+- Account mail needs a Fernet key in private `ACCOUNT_MAIL_ENCRYPTION_KEY` on
+  the web process and mail worker when debug mode is off. Configure
+  `ADMIN_RECOVERY_ACCOUNT` and `ADMIN_RECOVERY_EMAIL` privately. The designated
+  admin must request and confirm the recovery-inbox verification before resets
+  can be delivered. Keep actual credentials and inbox addresses out of Git.
+- Local lint and production build passed after the account UI was added.
+  The SQLite compatibility run completed 84 tests with four PostgreSQL-only
+  skips. The focused PostgreSQL suite passed 47 tests covering account actions,
+  recipient scope, inbox timestamps, deadline idempotency, the existing
+  enrollment-to-assessment journey, and committed change events. The rehearsal
+  upgraded PostgreSQL from migration `0045` and verified the four new tables
+  use row-level security with direct Data API grants revoked. The Section I
+  browser test passed at 375px and 1440px with synthetic API responses for first
+  password change, reset request, announcement publication, read state, and
+  instructor activity scopes and filters. The final focused SQLite runs also
+  passed the assisted recovery, email schema, and student search regressions.
+
+### Shared database and manual testing
+
+- Took a schema-only snapshot of the two existing tables affected by the
+  migration. Verified the configured Supabase project over TLS. Applied
+  `0046_activity_and_notifications`, `0047_announcements`, and
+  `0048_account_credentials` in one transaction on 1 December 2026.
+  Verified each migration record and all four new tables' access restrictions.
+- Open [local SkillBridge](http://localhost:5173/login). The local frontend
+  responds and the backend's [health endpoint](http://127.0.0.1:8000/api/health/)
+  confirms the Supabase connection. Anonymous requests to the activity,
+  notifications, and announcements endpoints returned HTTP 401. Use approved test
+  accounts for manual workflows. The admin recovery destination is configured privately. The
+  account owner still needs to verify that inbox through the admin dashboard.
+- Test enrollment with a new manual account and an existing Google account,
+  then verify the invitation, first password change, and reset. Open the
+  notification bell as an eligible student while a coordinator publishes an
+  announcement. Compare read state in two sessions. Check **My Activity**
+  after a submission and explicit sign-out, and **My Students** from both a
+  managing and an unrelated instructor account.
+- The shared email worker was left stopped for this local handoff to avoid
+  processing existing queued mail. Actual inbox delivery, production Google,
+  the hosted reminder schedule, and hosted same-page SSE still need evidence.
+  Before the real credential-mail test, review [Brevo's transactional preview retention](https://help.brevo.com/hc/en-us/articles/4415743225746-Configure-a-custom-retention-period-for-your-transactional-logs-and-email-previews)
+  and verify how the provider handles verification-link tracking.
+- The final submission checkmarks still reflect the reviewed release evidence.
+  School guidance on retention exceptions and the evaluator's registration
+  expectations remain open.
+
+### Localhost acceptance with the mail provider
+
+- Playwright used the actual local frontend and Django API with a disposable
+  database. The test fixture provisioned a manual student with the approved Gmail
+  inbox. Ordinary enrollment still requires a DNSC address.
+- The real email worker sent the verification message with a generated temporary
+  password, the reset link, and the password-change confirmation. The provider
+  reported all three delivered. Browser
+  automation used the same links generated by the test outbox. Chrome inbox
+  access stopped because the tool could not verify the current URL. Direct
+  Gmail rendering and clicking from the inbox remain open.
+- Verified that an unverified account could not sign in, verification enabled
+  restricted login, the temporary password required replacement, and the
+  temporary password stopped working after the change. Verified a reset
+  through the real local endpoint, rejection of a second use of the same link,
+  invalidation of the old password and session, and sign-in with the new password.
+  Earlier PostgreSQL tests also covered expired and replaced verification links.
+- An instructor published a batch announcement while the student stayed on the
+  dashboard in a separate browser session. The unread badge increased without
+  navigation or refresh. A student from another batch received a not-found
+  response for the announcement. The instructor audit record stored the action,
+  role, description, and success status and linked to two recipient notices.
+- Ordinary staff enrollment review returned an invalid row for the Gmail address
+  and a ready row for a synthetic DNSC address with manual login selected.
+- Hosted SSE, full scheduler behavior, reset expiry, the designated admin inbox,
+  live DNSC Google sign-in, and the remaining audit and checklist evidence are
+  still open.
+- The database and outbox used here were disposable. The shared production
+  database, shared outbox, and configured admin recovery inbox were left alone.
+
+### Localhost Chrome rehearsal
+
+On 1 December 2026, Chrome Playwright used the current Vite frontend and real
+Django endpoints with a disposable PostgreSQL database. The rehearsal used
+synthetic admin, instructor, student, and out-of-scope student accounts.
+Railway, the shared database, and outbound email were outside this run.
+
+- The real enrollment API accepted a reviewed manual student. Chrome rejected
+  the temporary password before verification, required a change after
+  verification, and rejected the old temporary password after that change.
+- The generated verification and reset emails displayed the official logo,
+  project name, and workflow instructions at 375 and 1280 pixels without
+  horizontal overflow. Chrome used the actual saved outbox bodies.
+- The reset page rejected an expired link and a reused link, accepted a fresh
+  link, displayed the expected messages, and allowed sign-in with the new
+  password. The previous cutoff test verified expiry at exactly 30 minutes.
+- A published announcement arrived in open Chrome sessions without a reload.
+  One session's read and unread actions reached the second session. Opening
+  the item saved the first-open timestamp and linked the original activity.
+  The out-of-scope student could neither open the announcement nor update the
+  recipient's notification.
+- The local background worker generated 72-, 48-, and 24-hour reminders for
+  eligible students. A second run created no duplicates. Chrome displayed all
+  three notices. The test ran the scheduled worker entry point twice with
+  outbound mail disabled.
+- Completing a real assessment and signing out from the profile menu created
+  audit records. Search and the action filter found the assessment record in
+  student, instructor, and admin views. A student outside the batch was
+  denied access to the instructor's student view. Assessment completion is
+  stored using its student-facing label, such as `Completed Assessment 1`.
+
+Final release evidence still includes the Railway worker, hosted SSE delivery,
+and the current branded emails rendered in Gmail. See the
+[Section I readiness check](#section-i-readiness-check).

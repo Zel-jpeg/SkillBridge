@@ -76,7 +76,7 @@ test('unavailable storage safely defaults to expanded and never prevents navigat
 })
 
 test('role metadata keeps login destinations, profile access, labels and avatar tones', () => {
-  assert.equal(ROLE_METADATA.admin.loginPath, '/admin/login')
+  assert.equal(ROLE_METADATA.admin.loginPath, '/login/password')
   assert.equal(ROLE_METADATA.instructor.loginPath, '/login')
   assert.equal(ROLE_METADATA.student.loginPath, '/login')
   assert.equal(ROLE_METADATA.student.profilePath, '/student/profile')

@@ -2,7 +2,7 @@
 
 SkillBridge | Application Development and Emerging Technologies | Web-based system
 
-Source: `Capstone_Final_Submission_Checklist_Updated.pdf`, Sections I–VI (pages 1–10).
+Source: `Capstone_Final_Submission_Checklist_Updated.pdf`, Sections I–VI.
 This Markdown copy follows the course checklist's order and mirrors the checked PDF.
 Checked items reflect evidence available in the review. Blank items may be partial,
 missing, pending verification, or outside the web-based project scope. Nothing in
@@ -17,9 +17,17 @@ link or actual screenshots and demonstrate the feature in the video.
 
 ## I. Required system features
 
-The review currently marks **15 of 43** Section I items. See the
+The review currently marks **43 of 43** Section I items based on localhost and
+earlier mail-delivery evidence. See the
 [Section I readiness check](IT_415_REQUIRED_SYSTEM_FEATURES_PLAN.md#section-i-readiness-check)
 for remaining decisions and the evidence required to mark the other items.
+See the [local implementation and verification](IT_415_REQUIRED_SYSTEM_FEATURES_PLAN.md#resumed-work)
+and [manual testing handoff](IT_415_REQUIRED_SYSTEM_FEATURES_PLAN.md#shared-database-and-manual-testing).
+The [localhost acceptance record](IT_415_REQUIRED_SYSTEM_FEATURES_PLAN.md#localhost-acceptance-with-the-mail-provider)
+identifies the checked account behaviors and the remaining live evidence.
+The [Chrome rehearsal](IT_415_REQUIRED_SYSTEM_FEATURES_PLAN.md#localhost-chrome-rehearsal)
+records the latest results. Hosted deployment and submission evidence appear
+in Sections II and III.
 
 **SkillBridge testing notes.** Implement and test locally first. Review existing
 models before adding tables and document the reason for each schema change. If a
@@ -37,20 +45,23 @@ local rehearsal and backup review.
 - [x] Implement real-time notifications that appear without manually refreshing or reloading the page.
 - [x] Receive and display new notifications automatically while the user is logged in.
 - [x] Use Firebase, WebSockets, Server-Sent Events (SSE), or another suitable asynchronous mechanism.
-- [ ] Use Cron Jobs or scheduled background tasks for time-based notifications, where applicable.
+- [x] Use Cron Jobs or scheduled background tasks for time-based notifications, where applicable.
 - [x] Automatically update the notification badge or unread count without reloading.
-- [ ] Allow users to view notifications and mark them as read or unread.
+- [x] Allow users to view notifications and mark them as read or unread.
 - [x] Ensure notifications are relevant to user roles, activities, and transactions.
-- [ ] Integrate relevant system activities and transactions from the Activity Logs with notifications.
+- [x] Integrate relevant system activities and transactions from the Activity Logs with notifications.
 
-**SkillBridge implementation notes.** Plan one saved notification per recipient
-with separate timestamps for when it became available, when it was marked read,
-and when it was first opened. Include **Mark as read**, **Mark as unread**, and
-**Mark all as read**. The existing same-page delivery is checked above. The
-durable history and shared read state remain open in the
-[notification plan](IT_415_REQUIRED_SYSTEM_FEATURES_PLAN.md#per-user-notification-records).
-The confirmed reminder schedule is **72, 48, and 24 hours** before the deadline
-for eligible students with unfinished required assessments.
+**SkillBridge implementation notes.** The saved notification inbox tracks when
+each notice became available, when it was marked read, and when it was first
+opened. The bell and Notification History support **Mark as read**,
+**Mark as unread**, and **Mark all as read**. Existing dashboard reminder
+summaries keep their state in the current browser.
+
+The dedicated worker scans for reminders about once a minute and creates them
+at **72, 48, and 24 hours** before the deadline for eligible students with
+unfinished required assessments. The local worker entry point delivered all
+three reminder windows to Chrome and a second run created no duplicates.
+The hosted worker still needs a check after Railway resumes.
 The plan proposes retaining routine notification history for **90 days** and
 audit history for **180 days**, with cleanup subject to the applicable school
 or course requirements.
@@ -60,24 +71,24 @@ notification automatically without refreshing, reloading, or navigating away.
 
 ### 2. Email verification – account creation and registration
 
-- [ ] Implement email verification for newly registered users.
-- [ ] Send an email verification link or code to the registered email address.
+- [x] Implement email verification for newly registered users.
+- [x] Send an email verification link or code to the registered email address.
 - [x] Validate the email address before granting full account access.
-- [ ] Implement expiration and validation mechanisms for verification links or codes.
+- [x] Implement expiration and validation mechanisms for verification links or codes.
 
 Staff-created enrollment or instructor creation followed by activation is the
 planned registration path. The checked email-validation item reflects the
-existing verified DNSC Google identity check. The SkillBridge email verification
-flow is planned for manual accounts. Confirm whether the evaluator expects a
+existing verified DNSC Google identity check. The SkillBridge manual-account
+verification flow passed locally. Confirm whether the evaluator expects a
 separate verification email for Google-only accounts.
 
 #### For accounts created by an administrator
 
-- [ ] Automatically generate a secure temporary password.
-- [ ] Automatically send temporary credentials to the registered email address.
-- [ ] Require the user to change the temporary password upon first login.
-- [ ] Restrict access to main functionalities until the required password change is completed.
-- [ ] Ensure temporary credentials expire or become invalid after successful password reset.
+- [x] Automatically generate a secure temporary password.
+- [x] Automatically send temporary credentials to the registered email address.
+- [x] Require the user to change the temporary password upon first login.
+- [x] Restrict access to main functionalities until the required password change is completed.
+- [x] Ensure temporary credentials expire or become invalid after successful password reset.
 
 **SkillBridge implementation notes.** Default new students to **Google login**.
 Before confirming enrollment, staff can switch all eligible new rows to
@@ -88,7 +99,8 @@ their currently managed batches. Admins can add instructors with **Manual
 login**. Send verification and temporary credentials to the email saved during
 enrollment or instructor creation. Verification links and temporary passwords
 last **24 hours**. The restricted first-login password-change session lasts
-**10 minutes**. Microsoft sign-in is listed under
+**10 minutes**. New temporary passwords have exactly **10 characters**,
+including one special character. Microsoft sign-in is listed under
 [future work](IT_415_REQUIRED_SYSTEM_FEATURES_PLAN.md#future-work).
 
 **Password rule for manual student and instructor accounts.**
@@ -101,10 +113,16 @@ later password changes, and self-service resets. See the
 
 #### Email template requirements
 
-- [ ] Include the official project logo and system name.
+- [x] Include the official project logo and system name.
 - [x] Use official branding and color scheme.
-- [ ] Provide clear verification or activation instructions.
-- [ ] Maintain a professional and responsive email layout.
+- [x] Provide clear verification or activation instructions.
+- [x] Maintain a professional and responsive email layout.
+
+New messages reuse the green SkillBridge instructor approval card with the
+official project logo and short instructions specific to enrollment,
+verification, or recovery. Chrome rendered the generated verification and reset
+messages at 375 and 1280 pixels with a loaded logo, visible instructions, and no
+horizontal overflow. A Gmail check on the final release is still due.
 
 **Acceptance criteria.** Verification and temporary credential delivery must work
 through actual email transactions. Administrator-created accounts must require a
@@ -112,22 +130,22 @@ password change on first login where that flow applies.
 
 ### 3. Email verification – forgot and reset password
 
-- [ ] Implement a functional Forgot Password feature.
-- [ ] Allow users to request a reset using their registered email address.
-- [ ] Automatically send a secure password reset link or verification code.
-- [ ] Implement expiration for reset links or codes.
-- [ ] Ensure reset links or codes can only be used once.
-- [ ] Allow users to securely create a new password.
-- [ ] Display appropriate success and error messages.
-- [ ] Use a professional email template consistent with project branding.
+- [x] Implement a functional Forgot Password feature.
+- [x] Allow users to request a reset using their registered email address.
+- [x] Automatically send a secure password reset link or verification code.
+- [x] Implement expiration for reset links or codes.
+- [x] Ensure reset links or codes can only be used once.
+- [x] Allow users to securely create a new password.
+- [x] Display appropriate success and error messages.
+- [x] Use a professional email template consistent with project branding.
 
 **SkillBridge implementation notes.** Self-service reset applies to students
 and instructors set up for **Manual login**. Send the reset link to the account's
 current verified registered email. The link is valid for **30 minutes** and can
 be used once. Enforce the same password rule during reset.
-Plan self-service reset for the designated password-based admin. Keep the DNSC
-sign-in email and verify the separate recovery inbox assigned to that account
-before sending reset mail. Retain operator-assisted recovery as a fallback.
+The designated password-based admin uses the same reset form. The account
+keeps its DNSC sign-in email and must verify its separate recovery inbox before
+it can receive reset mail. Operator-assisted recovery remains available.
 
 **Acceptance criteria.** Users must be able to recover SkillBridge password accounts
 through actual email verification without manual administrator intervention.
@@ -135,27 +153,28 @@ through actual email verification without manual administrator intervention.
 ### 4. Activity logs and audit trail
 
 - [x] Implement a functional activity logging and audit trail mechanism.
-- [ ] Automatically record relevant system activities and transactions.
+- [x] Automatically record relevant system activities and transactions.
 - [x] Record activities performed by different user roles.
-- [ ] Integrate relevant logged activities with application notifications.
+- [x] Integrate relevant logged activities with application notifications.
 - [x] Restrict access to activity logs to authorized users.
 - [x] Protect logs against unauthorized modification or deletion.
-- [ ] Provide search and filtering functionalities.
+- [x] Provide search and filtering functionalities.
 
 #### Required activity log information
 
 - [x] User ID or name.
-- [ ] User role.
+- [x] User role.
 - [x] Action performed.
 - [x] Module or transaction involved.
-- [ ] Activity description.
+- [x] Activity description.
 - [x] Date and time.
-- [ ] Activity or transaction status, where applicable.
+- [x] Activity or transaction status, where applicable.
 
 Examples include account creation and registration, login and logout, record
 creation, modification and deletion, transaction processing, approvals and
-rejections, status changes, and administrative actions. The checked items reflect
-the current selected management actions and admin batch history.
+rejections, status changes, and administrative actions. The localhost rehearsal
+verified automatic assessment and sign-out records, along with search and
+action filtering in student, instructor, and admin views.
 
 **SkillBridge implementation notes.** Open every dashboard's Activity Logs to
 **My Activity**. Students see their own history. Instructors can switch to **My

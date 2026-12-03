@@ -216,7 +216,9 @@ class StudentAssessmentOrderTests(APITestCase):
             self.assertFalse(ChangeEvent.objects.exists())
         events = ChangeEvent.objects.filter(recipient__role='student')
         self.assertEqual(set(events.values_list('recipient_id', flat=True)), {self.student.pk, self.other.pk})
+        self.assertEqual(events.count(), 2)
         self.assertTrue(all(event.payload['batch_ids'] == [self.batch.pk] for event in events))
+        self.assertTrue(all('notifications' in event.payload['topics'] for event in events))
         self.assertNotIn('Private programming', str(list(events.values_list('payload', flat=True))))
 
     def test_publishing_drafts_without_students_supports_later_enrollment(self):

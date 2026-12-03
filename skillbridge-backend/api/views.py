@@ -14,11 +14,12 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import authenticate
 from django.utils import timezone
 from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
 from django.db import DatabaseError, IntegrityError, transaction
 from django.db.models import Count, Sum, Max, Q, F, Prefetch
 from django.db.models.deletion import ProtectedError
 from django.utils.dateparse import parse_date, parse_datetime
-from django.utils.html import escape
 from django.http import HttpResponse
 from django.views.decorators.cache import never_cache
 from zoneinfo import ZoneInfo
@@ -36,6 +37,7 @@ from .models import (
 )
 from .change_events import category_created, notify_changes
 from .organization_visibility import batch_visibility_q
+from .email_templates import get_instructor_email_html, get_student_enrollment_email_html
 from .management_access import managed_batches, managed_assessments, selected_instructor, batch_payload, record_action, assessment_state
 from .recommendation_freshness import cached_catalog_fingerprint, catalog_fingerprint, recommendations_stale
 from .serializers import UserSerializer
@@ -500,85 +502,6 @@ class LoginRateThrottle(AnonRateThrottle):
         return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
 
 
-def get_instructor_email_html(name, frontend_url, instructor_id=None, department=None):
-    name, frontend_url = escape(name), escape(frontend_url)
-    instructor_id, department = escape(instructor_id or ''), escape(department or '')
-    details_html = ""
-    if instructor_id and department:
-        details_html = f"""
-        <div style="background-color: #f3f4f6; padding: 15px; border-radius: 8px; margin: 20px 0;">
-            <p style="margin: 0; color: #4b5563; font-size: 14px;"><strong>Instructor ID:</strong> {instructor_id}</p>
-            <p style="margin: 5px 0 0; color: #4b5563; font-size: 14px;"><strong>Department:</strong> {department}</p>
-        </div>
-        """
-
-    return f"""
-    <div style="font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; padding: 0; background-color: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden;">
-        <div style="background-color: #16a34a; padding: 30px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: bold;">SkillBridge</h1>
-            <p style="color: #dcfce7; margin: 5px 0 0; font-size: 14px;">Davao del Norte State College</p>
-        </div>
-        <div style="padding: 40px 30px;">
-            <h2 style="color: #111827; margin: 0 0 20px; font-size: 20px;">Welcome, {name}!</h2>
-            <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin: 0 0 20px;">
-                Your instructor access has been successfully approved for the SkillBridge OJT Placement System.
-            </p>
-            {details_html}
-            <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin: 0 0 30px;">
-                You can now log in securely using your DNSC Google account.
-            </p>
-            <div style="text-align: center;">
-                <a href="{frontend_url}/login" style="display: inline-block; background-color: #16a34a; color: #ffffff; text-decoration: none; font-size: 16px; font-weight: bold; padding: 14px 28px; border-radius: 8px;">
-                    Sign in to SkillBridge
-                </a>
-            </div>
-        </div>
-        <div style="background-color: #f9fafb; padding: 20px 30px; text-align: center; border-top: 1px solid #e5e7eb;">
-            <p style="color: #6b7280; font-size: 12px; margin: 0;">Davao del Norte State College • Panabo City, Davao del Norte</p>
-            <p style="color: #9ca3af; font-size: 12px; margin: 5px 0 0;">Please do not reply to this automated email.</p>
-        </div>
-    </div>
-    """
-
-
-def get_student_enrollment_email_html(student_name, instructor_name, batch_name, frontend_url):
-    student_name, instructor_name, batch_name, frontend_url = map(escape, (student_name, instructor_name, batch_name, frontend_url))
-    """HTML email sent to a student when an instructor enrolls them in a batch."""
-    return f"""
-    <div style="font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; padding: 0; background-color: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden;">
-        <div style="background-color: #16a34a; padding: 30px; text-align: center;">
-            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: bold;">SkillBridge</h1>
-            <p style="color: #dcfce7; margin: 5px 0 0; font-size: 14px;">Davao del Norte State College — OJT Placement System</p>
-        </div>
-        <div style="padding: 40px 30px;">
-            <h2 style="color: #111827; margin: 0 0 12px; font-size: 20px;">You're Enrolled! 🎉</h2>
-            <p style="color: #4b5563; font-size: 15px; line-height: 1.7; margin: 0 0 20px;">
-                Hi <strong>{student_name}</strong>, your OJT instructor <strong>{instructor_name}</strong> has
-                enrolled you in <strong>{batch_name}</strong> on SkillBridge.
-            </p>
-            <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 18px 20px; margin: 0 0 28px;">
-                <p style="margin: 0 0 8px; color: #15803d; font-size: 14px; font-weight: 600;">What you can do now:</p>
-                <ul style="margin: 0; padding-left: 18px; color: #166534; font-size: 14px; line-height: 1.8;">
-                    <li>Sign in using your DNSC Google account (@dnsc.edu.ph)</li>
-                    <li>Complete the OJT skills assessment assigned to your batch</li>
-                    <li>View your skill profile and top company matches</li>
-                </ul>
-            </div>
-            <div style="text-align: center;">
-                <a href="{frontend_url}/login"
-                   style="display: inline-block; background-color: #16a34a; color: #ffffff; text-decoration: none;
-                          font-size: 15px; font-weight: bold; padding: 14px 32px; border-radius: 8px; letter-spacing: 0.3px;">
-                    Go to SkillBridge →
-                </a>
-            </div>
-        </div>
-        <div style="background-color: #f9fafb; padding: 20px 30px; text-align: center; border-top: 1px solid #e5e7eb;">
-            <p style="color: #6b7280; font-size: 12px; margin: 0;">Davao del Norte State College • Panabo City, Davao del Norte</p>
-            <p style="color: #9ca3af; font-size: 12px; margin: 5px 0 0;">Please do not reply to this automated email.</p>
-        </div>
-    </div>
-    """
-
 import os
 
 def send_instructor_email(user, subject, body, html_body=None, **options):
@@ -593,6 +516,7 @@ def send_instructor_email(user, subject, body, html_body=None, **options):
 # ── POST /api/auth/login/ ─────────────────────────────────────────
 @api_view(['POST'])
 @permission_classes([AllowAny])
+@transaction.atomic
 def login(request):
     throttle = LoginRateThrottle()
     if not throttle.allow_request(request, None):
@@ -617,7 +541,7 @@ def login(request):
             status=status.HTTP_400_BAD_REQUEST
         )
 
-    user = authenticate(request, username=email, password=password)
+    user = authenticate(request, username=email, password=password, lock_account=True)
 
     if user is None:
         return Response(
@@ -625,9 +549,25 @@ def login(request):
             status=status.HTTP_401_UNAUTHORIZED
         )
 
-    if user.role != 'admin':
+    requested_role = request.data.get('portal')
+    if (requested_role == 'admin' and user.role != 'admin') or (requested_role == 'member' and user.role == 'admin'):
+        return Response({'error': 'Use the sign-in page for your account.'}, status=403)
+    if user.sign_in_method != 'manual':
         return Response({'error': 'google_required', 'message': 'Students and instructors sign in with their DNSC Google account.'}, status=403)
+    if user.role != 'admin':
+        from .account_credentials import FIRST_LOGIN_LIFETIME, account_eligible, issue, clear_challenges
+        if not account_eligible(user):
+            return Response({'error': 'Invalid credentials.'}, status=401)
+        if not user.email_verified_at:
+            return Response({'error': 'Verify your registration email before signing in.'}, status=403)
+        if user.temporary_password_until is not None:
+            if user.temporary_password_until <= timezone.now():
+                return Response({'error': 'Your temporary password expired. Ask staff to reissue your invitation.'}, status=403)
+            clear_challenges(user, ('first-password',))
+            _, token = issue(user, 'first-password', FIRST_LOGIN_LIFETIME)
+            return Response({'password_change_token': token})
 
+    record_action(user, 'account.sign_in', 'user', user.pk, activity_description='Signed in')
     refresh = RefreshToken.for_user(user)
     return Response({
         'access':  str(refresh.access_token),
@@ -732,7 +672,10 @@ def _verified_google_identity(data):
     name, photo = identity.get('name') or email.split('@')[0], identity.get('picture') or ''
     if not isinstance(name, str) or len(name) > 255 or not isinstance(photo, str):
         return None, Response({'error': 'Google sign-in returned an invalid identity. Please try again.'}, status=503)
-    return {'email': email, 'name': name, 'picture': photo}, None
+    subject = identity.get('sub')
+    if subject is not None and (not isinstance(subject, str) or not 1 <= len(subject) <= 255):
+        return None, Response({'error': 'Google sign-in returned an invalid identity. Please try again.'}, status=503)
+    return {'email': email, 'name': name, 'picture': photo, 'subject': subject}, None
 
 
 def _update_google_profile(user, provider_name, photo_url):
@@ -749,6 +692,7 @@ def _update_google_profile(user, provider_name, photo_url):
 @api_view(['POST'])
 @permission_classes([AllowAny])
 @notify_changes('identity')
+@transaction.atomic
 def google_login(request):
     identity, error = _verified_google_identity(request.data)
     if error is not None:
@@ -756,7 +700,7 @@ def google_login(request):
     email, name, photo_url = identity['email'], identity['name'], identity['picture']
 
     try:
-        user = User.objects.get(email=email)
+        user = User.objects.select_for_update().get(email=email)
     except User.DoesNotExist:
         return Response(
             {'error': 'role_selection_required', 'email': email, 'name': name},
@@ -767,6 +711,11 @@ def google_login(request):
         return Response({'error': 'account_disabled', 'message': 'This account is inactive. Contact your system administrator.'}, status=403)
     if user.role == 'admin':
         return Response({'error': 'admin_password_required', 'message': 'Administrators sign in with their individual password.'}, status=403)
+    if user.sign_in_method != 'google':
+        return Response({'error': 'manual_required', 'message': 'This account uses manual sign-in.'}, status=403)
+    subject = identity['subject']
+    if user.google_subject and user.google_subject != subject:
+        return Response({'error': 'google_identity_changed', 'message': 'Ask staff to review your Google sign-in.'}, status=403)
 
     if user.role == 'instructor' and not user.is_approved:
         return Response({'error': 'pending'}, status=status.HTTP_403_FORBIDDEN)
@@ -778,7 +727,15 @@ def google_login(request):
         if not has_enrollment:
             return Response({'error': 'student_not_enrolled'}, status=status.HTTP_403_FORBIDDEN)
 
+    if subject and not user.google_subject:
+        try:
+            with transaction.atomic():
+                user.google_subject = subject
+                user.save(update_fields=['google_subject'])
+        except IntegrityError:
+            return Response({'error': 'google_identity_changed', 'message': 'Ask staff to review your Google sign-in.'}, status=403)
     _update_google_profile(user, name, photo_url)
+    record_action(user, 'account.sign_in', 'user', user.pk, activity_description='Signed in')
     refresh = RefreshToken.for_user(user)
     return Response({
         'access':  str(refresh.access_token),
@@ -803,7 +760,12 @@ def register_role(request):
     if existing:
         if not existing.is_active:
             return Response({'error': 'account_disabled'}, status=403)
-        _update_google_profile(existing, name or existing.name, photo_url)
+        if existing.role != 'admin' and existing.sign_in_method != 'google':
+            return Response({'error': 'manual_required', 'message': 'This account uses manual sign-in.'}, status=403)
+        if existing.google_subject and existing.google_subject != identity['subject']:
+            return Response({'error': 'google_identity_changed', 'message': 'Ask staff to review your Google sign-in.'}, status=403)
+        if existing.role != 'admin':
+            _update_google_profile(existing, name or existing.name, photo_url)
         return Response({
             'ok': True,
             'already_exists': True,
@@ -1174,6 +1136,10 @@ def _enrollment_request(request, batch_id, preview=False):
             return Response(previous.result)
     if not verify_token(request.data.get('review_token'), items, batch, request.user):
         return Response({'error': 'Preview the current rows before confirming. Reviews expire after 30 minutes.'}, status=400)
+    if any(row.get('status') == 'ready' and row.get('login_method') == 'manual' for row in items):
+        from .account_credentials import account_mail_available
+        if not account_mail_available():
+            return Response({'error': 'Manual invitations are currently unavailable.'}, status=503)
     def notify(student, enrollment_id):
         from .email_outbox import enrollment_content
         enrollment = BatchEnrollment.objects.get(pk=enrollment_id)
@@ -1185,12 +1151,25 @@ def _enrollment_request(request, batch_id, preview=False):
     rows = confirm_rows(items, batch, notify)
     record_action(request.user, 'enrollment.confirm', 'batch', batch.id, batch.id,
                   enrolled_count=sum(row['status'] == 'enrolled' for row in rows))
+    from .notifications import notify_users
+    for row in rows:
+        if row['status'] != 'enrolled':
+            continue
+        activity = record_action(
+            request.user, 'enrollment.activated', 'student', row['id'], batch.pk,
+            activity_description='Enrolled student in an OJT batch',
+            activity_key=f'enrollment-activated:{row["enrollment_id"]}',
+        )
+        notify_users([row['id']], source_key=f'enrollment:{row["enrollment_id"]}', kind='enrollment',
+                     title='You were enrolled in an OJT batch', destination='/student/dashboard',
+                     batch_id=batch.pk, activity=activity, live=False)
     result = {'rows': rows, 'summary': summary(rows), 'request_id': str(request_id),
               'enrolled': [r for r in rows if r['status'] == 'enrolled']}
     if storage_ready:
         enrolled_ids = [row['enrollment_id'] for row in result['enrolled']]
-        notices = list(EmailNotice.objects.filter(enrollment_id__in=enrolled_ids,
-            key__in=[f'enrollment:{pk}:initial' for pk in enrolled_ids]).only('id'))
+        notices = list(EmailNotice.objects.filter(enrollment_id__in=enrolled_ids).filter(
+            Q(key__in=[f'enrollment:{pk}:initial' for pk in enrolled_ids]) | Q(key__startswith='private-account:'),
+        ).only('id'))
         if enrolled_ids:
             result['email_group'] = snapshot(notices, source='enrollment', missing=len(enrolled_ids) - len(notices))
         EmailCommand.objects.create(id=request_id, actor=request.user, batch_id_snapshot=batch.pk,
@@ -2720,7 +2699,7 @@ def assessment_start(request, assessment_id):
 # ── POST /api/assessments/{id}/submit/ ───────────────────────────
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
-@notify_changes('attempt')
+@notify_changes('attempt', 'activity', 'notifications')
 @transaction.atomic
 def assessment_submit(request, assessment_id):
     """
@@ -2785,8 +2764,20 @@ def assessment_submit(request, assessment_id):
 
     if not review_required:
         update_assessment_profile(user, assessment)
+        title = assessment_title(assessment_numbers(user, assessment.batch), assessment.id)
+        activity = record_action(
+            user, 'assessment.submit', 'assessment', assessment.pk, assessment.batch_id,
+            activity_description=f'Completed {title}',
+            activity_key=f'submission:{response_obj.pk}:{response_obj.started_at.isoformat()}',
+            response_id=response_obj.pk,
+        )
     profile, progress, recommendations = recalculate_combined(user, assessment.batch)
     unlocked = combined_is_unlocked(user, assessment.batch, profile=profile, progress=progress)
+    if not review_required and unlocked and assessment.is_required:
+        from .notifications import notify_users
+        notify_users([user.pk], source_key=f'results-ready:{assessment.batch_id}',
+                     kind='results', title='Assessment results are ready',
+                     destination='/student/results', batch_id=assessment.batch_id, activity=activity, live=False)
 
     return Response({
         'message':         EXPIRY_REVIEW_MESSAGE if review_required else 'Assessment submitted successfully.',
@@ -3748,9 +3739,20 @@ def admin_instructors(request):
         fields[field] = value.strip()
     email, name, instructor_id = fields['email'].lower(), fields['name'], fields['instructor_id']
     department, courses = fields['department'], fields['courses']
+    method = request.data.get('login_method', 'google')
+    if method not in ('google', 'manual'):
+        return Response({'error': 'Choose Google or manual sign-in.', 'field': 'login_method'}, status=400)
+    if method == 'manual':
+        from .account_credentials import account_mail_available, invite_manual
+        if not account_mail_available():
+            return Response({'error': 'Manual invitations are currently unavailable.'}, status=503)
 
-    if not email.endswith('@dnsc.edu.ph') or email.count('@') != 1 or not email.split('@')[0] or any(char.isspace() for char in email):
-        return Response({'error': 'Instructor email must use @dnsc.edu.ph'}, status=400)
+    try:
+        validate_email(email)
+    except DjangoValidationError:
+        return Response({'error': 'Enter a valid instructor email address.', 'field': 'email'}, status=400)
+    if method == 'google' and not email.endswith('@dnsc.edu.ph'):
+        return Response({'error': 'Google login requires a @dnsc.edu.ph email.', 'field': 'email'}, status=400)
     if not name:
         return Response({'error': 'name is required'}, status=400)
     if not instructor_id:
@@ -3781,6 +3783,14 @@ def admin_instructors(request):
             )
             user.set_unusable_password()
             user.save(update_fields=['password'])
+            if method == 'manual':
+                invite_manual(user, actor=request.user)
+            activity = record_action(request.user, 'account.instructor_added', 'user', user.pk,
+                                     activity_description='Added an instructor')
+            from .notifications import notify_users
+            notify_users([user.pk], source_key=f'instructor-added:{user.pk}', kind='enrollment',
+                         title='Your instructor access was approved', destination='/instructor/dashboard',
+                         activity=activity)
             if program:
                 from .models import InstructorAssignment
                 assignment = InstructorAssignment.objects.create(instructor=user, program=program,
@@ -3798,7 +3808,7 @@ def admin_instructors(request):
 
     frontend_url = getattr(settings, 'FRONTEND_URL', 'https://skill-bridge-six-psi.vercel.app')
     html_body = get_instructor_email_html(name, frontend_url, instructor_id, department)
-    email_queued = send_instructor_email(
+    email_queued = method == 'manual' or send_instructor_email(
         user,
         subject='SkillBridge Instructor Access Approved',
         body=(
@@ -3821,6 +3831,7 @@ def admin_instructors(request):
         'department': department,
         'courses': user.course,
         'is_approved': user.is_approved,
+        'login_method': user.sign_in_method,
         'email_queued': email_queued,
         'email_sent': False,
     }, status=201)
@@ -4705,6 +4716,18 @@ def placement_suggestions(request):
     })
 
 
+def _record_placement_decision(actor, placement, action, description, *, notify):
+    from .notifications import notify_users, wake_recipients
+
+    activity = record_action(actor, action, 'student', placement.student_id, placement.batch_id,
+                             activity_description=description, placement_id=placement.pk)
+    wake_recipients([actor.pk, placement.student_id], ('activity',))
+    if notify:
+        notify_users([placement.student_id], source_key=f'placement:{activity.pk}', kind='placement',
+                     title=description, destination='/student/results', batch_id=placement.batch_id,
+                     activity=activity)
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 @notify_changes('placement')
@@ -4791,6 +4814,7 @@ def placement_approve(request):
                 placement.remarks = str(request.data.get('remarks') or '').strip()
             placement.clean()
             placement.save()
+            _record_placement_decision(request.user, placement, 'placement.approve', 'OJT placement approved', notify=True)
     except Recommendation.DoesNotExist:
         return Response({'error': 'Recommendation not found.'}, status=404)
     except IntegrityError:
@@ -4900,6 +4924,7 @@ def _change_placement_status(request, new_status):
                     'placement': _serialize_placement(placement),
                 }, status=409)
 
+            previous_status = placement.status
             placement.status = new_status
             placement.is_active_suggestion = False
             placement.remarks = remarks
@@ -4912,6 +4937,11 @@ def _change_placement_status(request, new_status):
                 placement.rejected_at = now
             placement.clean()
             placement.save()
+            if new_status == OJTPlacement.STATUS_REJECTED:
+                _record_placement_decision(request.user, placement, 'placement.reject', 'OJT suggestion reviewed', notify=False)
+            else:
+                _record_placement_decision(request.user, placement, 'placement.update', 'OJT placement changed',
+                                           notify=previous_status == OJTPlacement.STATUS_APPROVED)
     except OJTPlacement.DoesNotExist:
         return Response({'error': 'Placement not found.'}, status=404)
     except Recommendation.DoesNotExist:
@@ -5022,6 +5052,7 @@ def placement_manual_assign(request):
                 placement.copy_recommendation_snapshot(recommendation)
             placement.clean()
             placement.save()
+            _record_placement_decision(request.user, placement, 'placement.approve', 'OJT placement approved', notify=True)
     except User.DoesNotExist:
         return Response({'error': 'Student not found.'}, status=404)
     except Position.DoesNotExist:

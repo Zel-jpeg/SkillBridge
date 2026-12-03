@@ -3,7 +3,7 @@ import { ChevronRightIcon, PinIcon } from '../Icons'
 import './dashboardCompanyHighlights.css'
 import { hasUnassessedRequirements, isAssessmentMatch, isAssessmentLed, recommendationDisplay, recommendationValue } from '../../utils/recommendationResults'
 
-export default function DashboardCompanyHighlights({ companies, nearest = false, onSelect, onSeeAll }) {
+export default function DashboardCompanyHighlights({ companies, nearest = false, emptyMessage, onSelect, onSeeAll }) {
   return <div className={`student-company-highlights ${nearest ? 'is-nearest' : 'is-ranked'}`}>
     {companies.length ? <ol className="student-company-list">{companies.map((company, index) => {
       const score = recommendationValue(company)
@@ -23,7 +23,7 @@ export default function DashboardCompanyHighlights({ companies, nearest = false,
           <span className="student-company-chevron" aria-hidden="true"><ChevronRightIcon size={16} /></span>
         </button>
       </li>
-    })}</ol> : <p className="student-company-empty">{nearest ? 'No recommended partners with a known location are currently available.' : 'No eligible partner positions are currently available.'}</p>}
+    })}</ol> : <p className="student-company-empty">{emptyMessage ?? (nearest ? 'No recommended partners with a known location are currently available.' : 'No eligible partner positions are currently available.')}</p>}
     <div className="student-company-footer">
       <button type="button" onClick={onSeeAll}>{nearest ? 'See distance & match details' : 'See all matches'} <span aria-hidden="true">→</span></button>
     </div>

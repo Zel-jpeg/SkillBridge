@@ -32,7 +32,7 @@ TOPICS = {
     'assignment': ['assignments'],
     'organization': ['organization'],
     'student': ['students', 'results', 'placements', 'management'],
-    'batch': ['batches', 'students', 'assessments', 'results', 'placements', 'management'],
+    'batch': ['batches', 'students', 'assessments', 'results', 'placements', 'management', 'activity', 'notifications'],
     'assessment': ['assessments', 'students', 'results', 'placements', 'taxonomy', 'management'],
     'question': ['assessments', 'taxonomy', 'management'],
     'attempt': ['assessments', 'students', 'results', 'placements', 'management'],
@@ -43,6 +43,9 @@ TOPICS = {
     'placement': ['placements', 'students', 'results', 'capacity'],
     'users': ['users', 'students', 'batches'],
     'identity': ['users', 'students', 'batches', 'placements'],
+    'notification': ['notifications'],
+    'activity': ['activity'],
+    'announcement': ['announcements'],
 }
 
 
@@ -213,7 +216,7 @@ def _safe_audience(*args):
         return {}
 
 
-def notify_changes(kind):
+def notify_changes(kind, *extra_topics):
     def decorate(view):
         @wraps(view)
         def wrapped(request, *args, **kwargs):
@@ -248,6 +251,9 @@ def notify_changes(kind):
                         # New shared categories affect any authorized preview.
                         current.pop('student_ids', None)
                         current.pop('batch_ids', None)
+                if extra_topics:
+                    for payload in after.values():
+                        payload['topics'] = sorted(set(payload['topics']).union(extra_topics))
                 transaction.on_commit(lambda: publish_changes(after), robust=True)
             return response
         return wrapped

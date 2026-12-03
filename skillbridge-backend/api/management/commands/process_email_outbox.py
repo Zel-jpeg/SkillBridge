@@ -1,8 +1,13 @@
 """Run as a dedicated worker; never start a daemon thread in a web request."""
 import time
+import logging
+from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
-from django.db import close_old_connections
+from django.db import DatabaseError, close_old_connections
 from api.email_outbox import email_storage_ready, process_one
+
+
+logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
@@ -18,9 +23,16 @@ class Command(BaseCommand):
             raise CommandError('Use a limit of 1–1000 and a poll interval of 1–300 seconds.')
         if not email_storage_ready():
             raise CommandError('Email delivery setup is pending. Apply backend migration 0027 before starting the worker.')
+        next_reminder_scan = 0
         try:
             while True:
                 close_old_connections()
+                if time.monotonic() >= next_reminder_scan:
+                    next_reminder_scan = time.monotonic() + 60
+                    try:
+                        call_command('notify_assessment_deadlines')
+                    except DatabaseError:
+                        logger.warning('Assessment reminder scan unavailable; the worker will retry.')
                 processed = 0
                 for _ in range(options['limit']):
                     if not process_one():

@@ -1,6 +1,6 @@
 import { useToast } from '../../context/ToastContext'
-import { loadLeaflet, geocodeAddress } from '../../utils/externalServices'
-import MapStatus from '../../components/MapStatus'
+import { geocodeAddress } from '../../utils/externalServices'
+import StudentPinMap from '../../components/student/StudentPinMap'
 // src/pages/student/StudentProfile.jsx
 //
 // Students can update contact details; their enrolled program is read-only.
@@ -31,143 +31,21 @@ const TRAVEL_OPTIONS = [
   { value: 'davao-norte',  label: 'Anywhere in Davao del Norte' },
   { value: 'davao-region', label: 'Anywhere in Davao Region (incl. Davao City)' },
   { value: 'anywhere',     label: 'Open to anywhere in Mindanao' },
+  { value: 'nationwide',    label: 'Open to OJT placements anywhere in the Philippines' },
 ]
 
-// Address saved data comes from GET /api/students/me/ via useApi (Week 4)
-// Editable saves go to PATCH /api/students/me/profile/ (Week 5)
-// ================================================================
-
-// ────────────────────────────────────────────────────────────────
-// Leaflet — loaded once from CDN (singleton)
-// ────────────────────────────────────────────────────────────────
-
-
-// ── Nominatim geocoder (free, no key) ────────────────────────────
-
-
-// ── Blue pin icon for student location ──────────────────────────
-function makeStudentIcon(L) {
-  return L.divIcon({
-    className:   '',
-    iconSize:    [28, 36],
-    iconAnchor:  [14, 36],
-    popupAnchor: [0, -40],
-    html: `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="36" viewBox="0 0 28 36">
-      <path fill="#2563eb" stroke="white" stroke-width="2"
-        d="M14 1C7.4 1 2 6.4 2 13c0 9.5 12 23 12 23S26 22.5 26 13C26 6.4 20.6 1 14 1z"/>
-      <circle fill="white" cx="14" cy="13" r="5"/>
-      <circle fill="#2563eb" cx="14" cy="13" r="2.5"/>
-    </svg>`,
-  })
+function stayKey(stayingAt, home, boarding) {
+  const address = stayingAt === 'boarding' ? boarding : home
+  return JSON.stringify([stayingAt ?? 'home', address?.province ?? '', address?.city ?? '', address?.barangay ?? ''])
 }
 
-// ════════════════════════════════════════════════════════════════
-// PinMap — student drops/drags a pin on their location
-// ════════════════════════════════════════════════════════════════
-function PinMap({ center, pinned, onPin }) {
-  const elRef  = useRef(null)
-  const mapRef = useRef(null)
-  const mkRef  = useRef(null)
-
-  const latest = useRef({ center, pinned, onPin })
-  useEffect(() => { latest.current = { center, pinned, onPin } }, [center, pinned, onPin])
-
-  const [mapStatus, setMapStatus] = useState('loading')
-  const [mapAttempt, setMapAttempt] = useState(0)
-  function retryMap() { setMapStatus('loading'); setMapAttempt(value => value + 1) }
-
-  useEffect(() => {
-    let alive = true
-    loadLeaflet().then(L => {
-      if (!alive || !elRef.current || mapRef.current) return
-
-      const { center, pinned } = latest.current
-      const map = L.map(elRef.current).setView(
-        center ? [center.lat, center.lng] : [7.3072, 125.6839],
-        center?.zoom ?? 14
-      )
-      mapRef.current = map
-      const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© <a href="https://openstreetmap.org">OpenStreetMap</a>',
-        maxZoom: 19,
-      }).addTo(map)
-      tiles.on?.('tileerror', () => { if (alive) setMapStatus('tiles') })
-      map.zoomControl.setPosition('bottomright')
-      setTimeout(() => map.invalidateSize(), 150)
-
-      function placeMk(lat, lng) {
-        if (mkRef.current) {
-          mkRef.current.setLatLng([lat, lng])
-        } else {
-          mkRef.current = L.marker([lat, lng], {
-            icon: makeStudentIcon(L), draggable: true,
-          }).addTo(map)
-          mkRef.current.on('dragend', ev => {
-            const p = ev.target.getLatLng()
-            latest.current.onPin({ lat: p.lat, lng: p.lng })
-          })
-        }
-        latest.current.onPin({ lat, lng })
-      }
-
-      // Pre-place existing pin if one is saved
-      if (pinned) placeMk(pinned.lat, pinned.lng)
-      map.on('click', ev => placeMk(ev.latlng.lat, ev.latlng.lng))
-      mapRef.current = map
-      setMapStatus('ready')
-    }).catch(() => {
-      if (alive) {
-        mapRef.current?.remove()
-        mapRef.current = null
-        setMapStatus('error')
-      }
-    })
-    return () => {
-      alive = false
-      mapRef.current?.remove()
-      mapRef.current = null
-      mkRef.current  = null
-    }
-  }, [mapAttempt]) // intentional — only mount/unmount
-
-  // Re-center when geocoding resolves (address toggle or initial load)
-  useEffect(() => {
-    if (mapRef.current && center) {
-      mapRef.current.setView([center.lat, center.lng], center.zoom ?? 15, { animate: true })
-    }
-  }, [center?.lat, center?.lng, center?.zoom]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Clearing the form's pin must also clear its visible marker.
-  useEffect(() => {
-    if (!pinned && mkRef.current) {
-      mkRef.current.remove()
-      mkRef.current = null
-    }
-  }, [pinned])
-
-  return (
-    <div className="relative rounded-xl overflow-hidden border border-gray-200 dark:border-gray-700" style={{ height: 264, isolation: 'isolate', zIndex: 0 }}>
-      <div ref={elRef} className="absolute inset-0" />
-      <MapStatus status={mapStatus} onRetry={retryMap} />
-      {!pinned && mapStatus === 'ready' && (
-        <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-1000 pointer-events-none
-          bg-black/60 text-white text-xs font-medium px-3 py-1.5 rounded-full whitespace-nowrap">
-          Tap anywhere to drop a pin
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ════════════════════════════════════════════════════════════════
-// MAIN COMPONENT
-// ════════════════════════════════════════════════════════════════
 export default function StudentProfile() {
   const { showToast } = useToast()
 
   // ── Real API call ───────────────────────────────────────────────
-  const { data: apiStudent, loading: apiLoading } = useApi('/api/students/me/', { initialData: getCachedUser() })
+  const { data: apiStudent, loading: apiLoading } = useApi('/api/students/me/')
   const formSeeded = useRef(false)
+  const [savedStay, setSavedStay] = useState(null)
 
   // Derive read-only display values from real API data
   const displayName   = apiStudent?.name      ?? ''
@@ -196,6 +74,7 @@ export default function StudentProfile() {
     setPinnedLoc(validPin(apiStudent.address?.pinLat, apiStudent.address?.pinLng))
     setTravelWilling(apiStudent.address?.travelWilling ?? 'panabo')
     setStayingAt(apiStudent.address?.stayingAt ?? 'home')
+    setSavedStay(stayKey(apiStudent.address?.stayingAt, apiStudent.address?.home, apiStudent.address?.boarding))
     setHomeAddr({
       province: apiStudent.address?.home?.province ?? '',
       city:     apiStudent.address?.home?.city     ?? '',
@@ -223,6 +102,8 @@ export default function StudentProfile() {
   const savingRef = useRef(false)
 
   const hasBoardingAddr = stayingAt === 'boarding' && boardingAddr.city
+  const draftStay = stayKey(stayingAt, homeAddr, boardingAddr)
+  const needsPinConfirmation = savedStay !== null && draftStay !== savedStay
 
   // Address label for the geocode status bar
   const pinAddrLabel = (() => {
@@ -272,6 +153,7 @@ export default function StudentProfile() {
       e.homeAddress = 'Please complete your home address'
     if (stayingAt === 'boarding' && (!boardingAddr.province || !boardingAddr.city || !boardingAddr.barangay))
       e.boardingAddress = 'Please complete your boarding house address'
+    if (needsPinConfirmation && !pinnedLoc) e.pin = 'Place an OJT pin before saving this address change.'
     setErrors(e)
     if (Object.keys(e).length > 0) return
 
@@ -307,6 +189,7 @@ export default function StudentProfile() {
       invalidateCache('/api/students/me/')
       invalidateCache('/api/student/results/')
 
+      setSavedStay(draftStay)
       setSaved(true)
       showToast('Profile saved successfully.')
     } catch (err) {
@@ -353,7 +236,13 @@ export default function StudentProfile() {
     hasBoardingAddress={Boolean(hasBoardingAddr)} mapView={pinAddrType} onMapViewChange={setPinAddrType}
     mapLabel={pinAddrLabel} mapCenter={mapCenter} geocoding={geocoding} pinned={pinnedLoc}
     onRemovePin={() => { setPinnedLoc(null); setSaved(false) }}
-    map={<PinMap center={mapCenter} pinned={pinnedLoc} onPin={loc => { setPinnedLoc(loc); setSaved(false) }} />}
+    needsPinConfirmation={needsPinConfirmation}
+    map={<StudentPinMap center={mapCenter} viewKey={JSON.stringify([pinAddrType, homeAddr, boardingAddr])}
+      pinned={pinnedLoc} onPin={loc => {
+        setPinnedLoc(loc)
+        setErrors(previous => ({ ...previous, pin: '' }))
+        setSaved(false)
+      }} />}
     saving={saving} saved={saved} saveError={saveError} onSave={handleSave} stickySave={!apiStudent?.has_previous_batches}
   /><div className="mx-auto max-w-[1160px] px-4 pb-8 sm:px-6"><StudentCycleNotice showNotices={false} /></div></>
 }

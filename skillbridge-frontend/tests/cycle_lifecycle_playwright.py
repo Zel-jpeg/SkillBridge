@@ -60,6 +60,12 @@ with sync_playwright() as p:
     page.get_by_role('menuitem', name='Save report & archive batch', exact=True).click()
     dialog = page.get_by_role('dialog', name='Review & archive batch', exact=True)
     expect(dialog).to_contain_text('Approved decisions')
+    assert dialog.bounding_box()['height'] < 720
+    page.set_viewport_size({'width': 375, 'height': 600})
+    expect(dialog.get_by_role('button', name='Save report & archive batch')).to_be_in_viewport()
+    assert dialog.bounding_box()['height'] <= 568
+    assert dialog.evaluate('node => node.scrollWidth <= node.clientWidth + 1')
+    page.set_viewport_size({'width': 1440, 'height': 1000})
     expect(dialog.get_by_role('button', name='Save report & archive batch')).to_be_disabled()
     dialog.get_by_role('checkbox').check()
     dialog.get_by_role('button', name='Save report & archive batch', exact=True).click()

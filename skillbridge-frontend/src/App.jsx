@@ -10,7 +10,8 @@ import AuthenticatedShell from './components/layout/AuthenticatedShell'
 
 // Auth
 import LoginPage from './pages/auth/LoginPage'
-import AdminLogin from './pages/auth/AdminLogin'
+import PasswordLogin from './pages/auth/PasswordLogin'
+const AccountAction = lazy(() => import('./pages/auth/AccountAction'))
 
 // Student pages
 const StudentSetup = lazy(() => import('./pages/student/StudentSetup'))
@@ -46,6 +47,9 @@ const AdminReports = lazy(() => import('./pages/admin/AdminReports'))
 const AdminPlacements = lazy(() => import('./pages/admin/AdminPlacements'))
 const StudentRetakeRequest = lazy(() => import('./pages/student/StudentRetakeRequest'))
 const RetakeRequests = lazy(() => import('./pages/RetakeRequests'))
+const ActivityLogs = lazy(() => import('./components/dashboard/ActivityLogs'))
+const NotificationHistory = lazy(() => import('./pages/NotificationHistory'))
+const Announcements = lazy(() => import('./pages/Announcements'))
 
 function PreparedPage({ children }) {
   const { pathname } = useLocation()
@@ -89,7 +93,10 @@ function App() {
     <Routes>
       <Route path="/" element={<LoginPage />} />
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/admin/login" element={<AdminLogin />} />
+      <Route path="/login/password" element={<PasswordLogin />} />
+      <Route path="/admin/login" element={<Navigate to="/login/password" replace />} />
+      <Route path="/forgot-password" element={<Page><AccountAction key="forgot" forgot /></Page>} />
+      <Route path="/account-action" element={<Page><AccountAction /></Page>} />
       <Route path="/instructor/pending" element={<Page><InstructorPending /></Page>} />
 
       <Route path="/student/setup" element={<PrivateRoute role="student"><Page><StudentSetup /></Page></PrivateRoute>} />
@@ -97,6 +104,9 @@ function App() {
 
       <Route element={<PrivateRoute role="student"><AuthenticatedShell role="student" /></PrivateRoute>}>
         <Route path="/student/dashboard" element={<Page><StudentDashboard /></Page>} />
+        <Route path="/student/activity" element={<Page><ActivityLogs role="student" history /></Page>} />
+        <Route path="/student/notifications" element={<Page><NotificationHistory /></Page>} />
+        <Route path="/student/announcements" element={<Page><Announcements role="student" /></Page>} />
         <Route path="/student/assessment" element={<Navigate to="/student/assessments" replace />} />
         <Route path="/student/assessments" element={<Page><StudentAssessments /></Page>} />
         <Route path="/student/assessments/:assessmentId/results" element={<Page><AssessmentResultRoute /></Page>} />
@@ -107,6 +117,9 @@ function App() {
 
       <Route element={<PrivateRoute role="instructor"><AuthenticatedShell role="instructor" /></PrivateRoute>}>
         <Route path="/instructor/dashboard" element={<Page><InstructorDashboard /></Page>} />
+        <Route path="/instructor/activity" element={<Page><ActivityLogs role="instructor" history /></Page>} />
+        <Route path="/instructor/notifications" element={<Page><NotificationHistory /></Page>} />
+        <Route path="/instructor/announcements" element={<Page><Announcements role="instructor" /></Page>} />
         <Route path="/instructor/reports" element={<Page><ReportsAnalytics role="instructor" /></Page>} />
         <Route path="/instructor/students" element={<Page><EnrolledStudents /></Page>} />
         <Route path="/instructor/competencies" element={<Page><CompetencyCatalog /></Page>} />
@@ -121,6 +134,9 @@ function App() {
 
       <Route element={<PrivateRoute role="admin"><AuthenticatedShell role="admin" /></PrivateRoute>}>
         <Route path="/admin/dashboard" element={<Page><AdminDashboard /></Page>} />
+        <Route path="/admin/activity" element={<Page><ActivityLogs role="admin" history /></Page>} />
+        <Route path="/admin/notifications" element={<Page><NotificationHistory /></Page>} />
+        <Route path="/admin/announcements" element={<Page><Announcements role="admin" /></Page>} />
         <Route path="/admin/skills" element={<Page><AdminSkills /></Page>} />
         <Route path="/admin/competencies" element={<Page><CompetencyCatalog role="admin" /></Page>} />
         <Route path="/admin/companies" element={<Page><AdminCompanies /></Page>} />

@@ -108,6 +108,9 @@ and scored history. No client-provided late answers are accepted by this path.
   and either one image or a 15–500-character reason no image is available. A request
   can be sent once per current attempt. Repeated submission with the same UUID is
   idempotent; a different pending/decided request cannot replace its evidence.
+- On confirmation, the student sees a success toast and an **Awaiting review**
+  summary with their submitted explanation and available evidence. The same
+  screen shows the instructor’s decision and any review note when available.
 - The supporting-image field has a dashed drop area, a centered keyboard-accessible
   Add/Replace image button and a local image preview with filename/size and Remove.
   Selecting or dropping an image does not upload it until the request is submitted.

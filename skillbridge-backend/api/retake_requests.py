@@ -17,6 +17,7 @@ from .assessment_progress import assessment_availability
 from .attempt_timing import check_attempt_identity, timing, mark_expired_for_review
 from .change_events import notify_changes
 from .management_access import record_action
+from .notifications import notify_users, wake_recipients
 from .cycle_lifecycle import lifecycle_lock
 from . import retake_evidence
 from .instructor_assignments import program_payload
@@ -139,6 +140,18 @@ def student_request(request, assessment_id):
             attempt.retake_requested_at = timezone.now()
             attempt.save(update_fields=['retake_request_status', 'retake_request_id', 'retake_explanation',
                                        'retake_no_image_reason', 'retake_image_key', 'retake_requested_at'])
+            activity = record_action(
+                request.user, 'attempt.retake_requested', 'assessment', assessment.pk, assessment.batch_id,
+                activity_description='Requested an assessment retake',
+                activity_key=f'retake-request:{attempt.pk}:{request_id}',
+            )
+            coordinator = assessment.batch.instructor
+            if (coordinator.role == 'instructor' and coordinator.is_active and coordinator.is_approved
+                    and managed_batches(coordinator).filter(pk=assessment.batch_id).exists()):
+                notify_users([coordinator.pk], source_key=f'retake-request:{attempt.pk}:{request_id}',
+                             kind='retake', title='New assessment retake request',
+                             destination='/instructor/retake-requests', activity=activity, batch_id=assessment.batch_id)
+            wake_recipients([request.user.pk, coordinator.pk], ('activity',))
         return Response({'request': summary(attempt)}, status=201)
     finally:
         # Referenced current/history objects are retained; conflicts, rollback
@@ -259,8 +272,13 @@ def review_request(request, assessment_id, student_id):
         attempt.retake_review_note = note.strip()
         attempt.retake_allowed = decision == 'approved'
         attempt.save(update_fields=['retake_request_status', 'retake_reviewed_at', 'retake_reviewed_by', 'retake_review_note', 'retake_allowed'])
-        record_action(request.user, 'attempt.retake_request_review', 'student', student_id, assessment.batch_id,
-                      assessment_id=assessment_id, decision=decision)
+        message = 'Assessment retake approved' if decision == 'approved' else 'Assessment retake declined'
+        activity = record_action(request.user, 'attempt.retake_request_review', 'student', student_id, assessment.batch_id,
+                                 assessment_id=assessment_id, decision=decision, activity_description=message)
+        notify_users([student_id], source_key=f'retake-reviewed:{attempt.pk}:{attempt.retake_request_id}',
+                     kind='retake', title=message, destination='/student/assessments',
+                     activity=activity, batch_id=assessment.batch_id)
+        wake_recipients([student_id, request.user.pk], ('activity',))
     return Response({'request': summary(attempt), 'retake_allowed': attempt.retake_allowed})
 
 

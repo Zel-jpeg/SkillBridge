@@ -214,7 +214,7 @@ with sync_playwright() as p:
             page.evaluate('document.documentElement.classList.add("dark")')
             page.screenshot(path=str(OUT / f'image-preview-dark-{width}.png'), full_page=True)
             send.click()
-            expect(page.get_by_text('Request pending', exact=True)).to_be_visible()
+            expect(page.get_by_role('heading', name='Awaiting review')).to_be_visible()
             assert upload.uploaded_image == ('final.webp', IMAGE.getvalue()), 'Submit must contain the selected replacement image'
             checks.append(f'{width}px: keyboard file picker, loaded preview, invalid/oversize replacement, remove, drop feedback, replace, responsive/dark layout and actual multipart image submission')
             upload.close()
@@ -233,8 +233,8 @@ with sync_playwright() as p:
         page.get_by_label('Why no image is available').fill('The alert disappeared before a screenshot was possible.')
         student.fail_request_read = True
         page.get_by_role('button', name='Send retake request').evaluate('(button) => { button.click(); button.click() }')
-        expect(page.get_by_text('Request pending', exact=True)).to_be_visible()
-        expect(page.get_by_text('Your retake request was sent for review, but the latest details could not refresh. You do not need to submit it again.', exact=True)).to_be_visible()
+        expect(page.get_by_role('heading', name='Awaiting review')).to_be_visible()
+        expect(page.get_by_role('status').filter(has_text='Your request was sent. Latest details could not refresh.')).to_be_visible()
         assert sum(path.endswith('/retake-request/') for path in student.writes) == 1
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         page.screenshot(path=str(OUT / 'student-request.png'), full_page=True)

@@ -178,6 +178,10 @@ AUTHENTICATION_BACKENDS = [
     'api.backends.EmailBackend',
 ]
 
+ADMIN_RECOVERY_ACCOUNT = os.getenv('ADMIN_RECOVERY_ACCOUNT', '').strip().lower()
+ADMIN_RECOVERY_EMAIL = os.getenv('ADMIN_RECOVERY_EMAIL', '').strip().lower()
+ACCOUNT_MAIL_ENCRYPTION_KEY = os.getenv('ACCOUNT_MAIL_ENCRYPTION_KEY', '')
+
 # Email (SMTP)
 EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.smtp.EmailBackend')
 EMAIL_HOST = os.getenv('EMAIL_HOST', '')

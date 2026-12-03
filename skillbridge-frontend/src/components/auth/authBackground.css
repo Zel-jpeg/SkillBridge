@@ -36,9 +36,51 @@
   max-width: 28rem;
 }
 
-.sb-auth-card { box-shadow: 0 24px 80px rgb(0 25 12 / 24%); }
-
-.sb-login-card { border-radius: 20px; }
+.sb-auth-card {
+  --auth-ink: #162b23;
+  --auth-muted: #4b5d54;
+  --auth-line: #d5dfd9;
+  --auth-accent: #176b48;
+  display: grid;
+  gap: 20px;
+  border-radius: 20px;
+  padding: 24px;
+  background: #fff;
+  color: var(--auth-ink);
+  color-scheme: light;
+  box-shadow: 0 24px 80px rgb(0 25 12 / 24%);
+  overflow-wrap: anywhere;
+}
+.sb-auth-heading h1 { margin: 20px 0 0; font-size: 26px; line-height: 1.2; letter-spacing: -.025em; font-weight: 700; text-wrap: balance; }
+.sb-auth-brand { display: flex; align-items: center; gap: 10px; }
+.sb-auth-brand img { flex-shrink: 0; border-radius: 11px; object-fit: cover; }
+.sb-auth-brand p { font-size: 16px; font-weight: 700; line-height: 1.25; }
+.sb-auth-brand span { display: block; margin-top: 3px; color: var(--auth-muted); font-size: 12px; }
+.sb-auth-description { margin-top: 8px; color: var(--auth-muted); font-size: 14px; line-height: 1.55; }
+.sb-auth-form { display: grid; gap: 16px; }
+.sb-auth-field { display: grid; gap: 6px; min-width: 0; }
+.sb-auth-field label { font-size: 13px; font-weight: 600; }
+.sb-auth-input { width: 100%; min-height: 48px; border: 1px solid var(--auth-line); border-radius: 10px; padding: 9px 12px; background: #fff; color: var(--auth-ink); font-size: 16px; }
+.sb-auth-input[aria-invalid="true"] { border-color: #be123c; }
+.sb-auth-password { position: relative; }
+.sb-auth-password .sb-auth-input { padding-right: 68px; }
+.sb-auth-password-toggle { position: absolute; inset: 2px 4px 2px auto; padding: 0 9px; min-width: 56px; border-radius: 7px; color: var(--auth-accent); font-size: 12px; font-weight: 600; }
+.sb-auth-button { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 48px; border: 1px solid var(--auth-line); border-radius: 10px; padding: 9px 12px; background: #fff; color: var(--auth-ink); text-align: center; font-size: 14px; line-height: 1.4; font-weight: 600; }
+.sb-auth-button:hover { border-color: #80ad97; background: #eef8f2; }
+.sb-auth-button--primary { border-color: var(--auth-accent); background: var(--auth-accent); color: #fff; }
+.sb-auth-button--primary:hover { border-color: #12573b; background: #12573b; }
+.sb-auth-button:disabled, .sb-auth-password-toggle:disabled { opacity: .6; cursor: wait; }
+.sb-auth-button, .sb-auth-password-toggle, .sb-auth-help { cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease; }
+.sb-auth-button:focus-visible, .sb-auth-password-toggle:focus-visible, .sb-auth-help:focus-visible, .sb-auth-input:focus-visible { outline: 2px solid var(--auth-accent); outline-offset: 2px; }
+.sb-auth-password-toggle:hover, .sb-auth-help:hover { background: #eef8f2; }
+.sb-auth-actions { display: grid; gap: 8px; border-top: 1px solid var(--auth-line); padding-top: 16px; }
+.sb-auth-help { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; width: 100%; padding: 8px 10px; border-radius: 8px; text-align: left; font-size: 13px; font-weight: 600; color: var(--auth-accent); }
+.sb-auth-help-content { display: grid; gap: 10px; padding: 4px 10px 2px; color: var(--auth-muted); font-size: 13px; line-height: 1.5; }
+.sb-auth-alert, .sb-auth-confirmation { display: flex; align-items: flex-start; gap: 9px; border-radius: 10px; padding: 12px; font-size: 14px; line-height: 1.5; }
+.sb-auth-alert { background: #fff1f2; color: #881337; border: 1px solid #fecdd3; }
+.sb-auth-confirmation { background: #ecf8f0; color: #174d34; border: 1px solid #d1ebda; }
+.sb-auth-alert > span, .sb-auth-confirmation > span { flex-shrink: 0; margin-top: 2px; }
+.sb-auth-requirements { padding: 10px 12px; border-radius: 9px; background: #f2f6f3; color: var(--auth-muted); font-size: 13px; line-height: 1.5; }
 .sb-login-footer {
   margin: 16px 0 0;
   color: #e2eee6;
@@ -49,4 +91,9 @@
 
 @media (min-width: 640px) {
   .sb-auth-page { padding: 32px 24px; }
+  .sb-auth-card { padding: 30px; }
+  .sb-auth-heading h1 { font-size: 30px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sb-auth-button, .sb-auth-password-toggle, .sb-auth-help { transition: none; }
 }

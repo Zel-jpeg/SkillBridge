@@ -3,7 +3,7 @@ export const SIDEBAR_STORAGE_KEY = 'sb-sidebar-collapsed'
 export const ROLE_METADATA = {
   student: { label: 'Student', loginPath: '/login', profilePath: '/student/profile', detail: 'Student', avatarClass: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' },
   instructor: { label: 'Instructor', loginPath: '/login', profilePath: null, detail: 'OJT Coordinator', avatarClass: 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' },
-  admin: { label: 'Administrator', loginPath: '/admin/login', profilePath: null, detail: 'Administrator', avatarClass: 'bg-rose-100 text-rose-800 dark:bg-rose-900 dark:text-rose-200' },
+  admin: { label: 'Administrator', loginPath: '/login/password', profilePath: null, detail: 'Administrator', avatarClass: 'bg-rose-100 text-rose-800 dark:bg-rose-900 dark:text-rose-200' },
 }
 
 function staffNavigation(role) {

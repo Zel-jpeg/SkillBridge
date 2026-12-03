@@ -8,7 +8,7 @@ the only execution tracker.
 
 | Flow | UI → backend boundary | Local evidence / remaining checks |
 |---|---|---|
-| Login/onboarding/recovery | Login/AdminLogin → role-specific verified Google/admin password routes | A07/A05/A06 tests cover domain/role/active/approval/enrollment gates, provider rejection/outage and assisted recovery. No live provider action. |
+| Login/onboarding/recovery | Sign-in chooser and shared password page → dashboard or onboarding by authenticated role | A07/A05/A06 and Section I tests cover domain, role, approval, enrollment, provider rejection, account recovery, and password sign-in for each role. |
 | Profile/setup | StudentProfile/Setup → own-profile PATCH → validation + locked atomic save and combined recalculation | New malformed/duplicate ID, course/contact/address/pin, partial PATCH preservation and downstream rollback tests; profile browser retains fields after 400/network/invalid response, blocks double writes and confirms explicit retry. |
 | Enrollment | StudentEnrollmentModal → preview/token → transactional per-row enrollment and truthful notification queue results | Existing synthetic import tests pass. Re-preview protects uncertain confirmations. Official IAMS compatibility blocked on sample; 11 synthetic enrollment browser cases passed; official compatibility remains unverified. |
 | Batches | Staff batch screens → instructor-owned/admin batch endpoints | Existing ownership/archive and management tests pass; typed names, atomic archive/recalculation and two browser recovery cases verified. Selected-batch unenrollment preserves other memberships and score history; two browser cases verify failed-confirmation retention and explicit selected-batch retry/reload. |

@@ -64,8 +64,9 @@ from a transient toast or recommendation score.
 
 ## Interaction and states
 
-The bell and close button have 44px targets. Cards are native links. Escape and
-the close button return focus to the bell; outside click, focus leaving the
+The bell and close button have 44px targets. Notice cards open a detail dialog.
+The dialog shows the notice and offers **View related page** when applicable.
+Escape and the close button return focus to the bell. Outside click, focus leaving the
 control, route changes, profile-menu opening and mobile navigation close the
 panel. Notification/profile/navigation popovers do not remain open together.
 The popup fits narrow screens and scrolls its card list within the viewport.

@@ -71,9 +71,14 @@ def batch_payload(batch, student_count=None):
             'student_count': student_count if student_count is not None else batch.enrollments.count()}
 
 
-def record_action(user, action, target_type, target_id, batch_id=None, **metadata):
-    return ManagementAction.objects.create(actor=user, action=action, target_type=target_type,
-        target_id=target_id, batch_id_snapshot=batch_id, metadata=metadata)
+def record_action(user, action, target_type, target_id, batch_id=None, *,
+                  activity_description='', activity_key=None, activity_status='success', **metadata):
+    fields = dict(actor=user, actor_name_snapshot=user.name, actor_role=user.role, action=action,
+                  target_type=target_type, target_id=target_id, batch_id_snapshot=batch_id,
+                  description=activity_description[:400], status=activity_status, metadata=metadata)
+    if activity_key:
+        return ManagementAction.objects.get_or_create(source_key=activity_key, defaults=fields)[0]
+    return ManagementAction.objects.create(**fields)
 
 
 def assessment_state(assessment):

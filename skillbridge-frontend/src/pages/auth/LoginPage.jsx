@@ -1,20 +1,16 @@
-import AuthBackground from '../../components/auth/AuthBackground'
+import AuthCard, { AuthAlert } from '../../components/auth/AuthCard'
 import { useLoginPreparation } from '../../hooks/useLoginPreparation'
 import { useToast } from '../../context/ToastContext'
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useGoogleLogin } from '@react-oauth/google'
 import api from '../../api/axios'
 import { authDestination } from '../../api/authDestination'
 import { resetSessionData } from '../../api/logout'
 import { useSession } from '../../context/SessionContext'
+import { ChevronDown, MailIcon } from '../../components/Icons'
 
-const SYSTEM_NAME        = "SkillBridge"
-const SCHOOL_NAME        = "Davao del Norte State College"
-const SCHOOL_FOOTER      = "DNSC · OJT Assessment & Placement"
 const GOOGLE_BUTTON_TEXT = "Continue with DNSC Google Account"
-const SUBTITLE           = "Sign in with your DNSC Google account."
-const ACCESS_NOTE        = "For enrolled OJT students and DNSC faculty."
 
 export default function LoginPage() {
   const { showToast } = useToast()
@@ -61,9 +57,11 @@ export default function LoginPage() {
         if (code === 'not_dnsc') {
           setError('Only @dnsc.edu.ph Google accounts are allowed. Please switch accounts and try again.')
         } else if (code === 'admin_password_required') {
-          navigate('/admin/login', { replace: true })
+          navigate('/login/password', { replace: true })
         } else if (code === 'email_unverified') {
           setError('Verify your DNSC Google email before signing in.')
+        } else if (code === 'manual_required' || code === 'google_identity_changed') {
+          setError(err.response.data.message)
         } else if (code === 'account_disabled') {
           setError('This account is inactive. Contact your system administrator.')
         } else if (code === 'pending') {
@@ -96,90 +94,51 @@ export default function LoginPage() {
   })
 
   return (
-    <AuthBackground>
-      <div className="sb-auth-card sb-login-card w-full bg-white rounded-2xl border border-gray-100 p-6 sm:p-7">
+    <AuthCard title="Sign in to SkillBridge" description="Use the sign-in method assigned to your account." footer={<>
+      <button type="button" onClick={() => setShowHelp(value => !value)} aria-expanded={showHelp} aria-controls="sign-in-help" className="sb-auth-help">
+        Need help signing in?<span aria-hidden="true"><ChevronDown size={16} open={showHelp} /></span>
+      </button>
+      <div id="sign-in-help" className={showHelp ? 'sb-auth-help-content' : 'hidden'}>
+        <p><strong>DNSC Google password.</strong> If you forgot it, contact your college IT support through its existing support channel.</p>
+        <p><strong>SkillBridge password.</strong> <Link to="/forgot-password" className="font-semibold text-green-800 underline underline-offset-2">Request reset instructions</Link> for your registered email.</p>
+        <p><strong>Pending access or enrollment.</strong> Contact your instructor or OJT coordinator for access review.</p>
+      </div>
+    </>}>
+        {error && <AuthAlert>{error}</AuthAlert>}
 
-        <div className="flex flex-col items-center gap-2 mb-5 text-center">
-          <div className="w-12 h-12 shrink-0">
-            <img 
-              src="/SB-logov1.png" 
-              alt="SkillBridge Logo" 
-              className="w-full h-full rounded-xl object-cover shadow-sm"
-            />
-          </div>
-          <div>
-            <p className="text-xl font-bold text-gray-900 leading-tight">{SYSTEM_NAME}</p>
-            <p className="text-xs text-gray-500 mt-1.5">{SCHOOL_NAME}</p>
-          </div>
-        </div>
-
-        <div className="mb-5 text-center">
-          <h1 className="text-xl sm:text-2xl font-semibold text-gray-900 mb-1.5">Welcome Back</h1>
-          <p className="text-sm text-gray-500 leading-relaxed">{SUBTITLE}</p>
-        </div>
-
-        {/* Error banner */}
-        {error && (
-          <div className="mb-5 flex items-start gap-2.5 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className="mt-0.5 shrink-0 text-red-500">
-              <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2"/>
-              <path d="M12 8v4M12 16h.01" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-            </svg>
-            <p className="text-xs text-red-600 leading-relaxed">{error}</p>
-          </div>
-        )}
-
-        <button
-          onClick={() => googleLogin()}
-          disabled={loading}
-          className="w-full min-h-12 flex items-center justify-center gap-3 px-3 py-3.5
-            border border-gray-200 rounded-xl bg-white text-gray-800 text-sm font-medium
-            hover:bg-gray-50 disabled:opacity-60 disabled:cursor-not-allowed
-            transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600"
-        >
-          {loading ? (
-            <>
-              <svg className="animate-spin" width="16" height="16" viewBox="0 0 24 24" fill="none">
-                <circle cx="12" cy="12" r="9" stroke="#aaa" strokeWidth="2" strokeDasharray="42" strokeDashoffset="12"/>
-              </svg>
-              <span role="status">{preparing ? 'Preparing your dashboard…' : 'Signing in…'}</span>
-            </>
-          ) : (
-            <>
-              <svg width="20" height="20" viewBox="0 0 48 48" className="shrink-0" aria-hidden="true">
-                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.36-8.16 2.36-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-              </svg>
-              {GOOGLE_BUTTON_TEXT}
-            </>
-          )}
-        </button>
-
-        <p className="text-center text-xs leading-relaxed text-gray-500 mt-4">{ACCESS_NOTE}</p>
-
-        <button type="button" onClick={() => setShowHelp(value => !value)} aria-expanded={showHelp}
-          className="mt-1 min-h-11 w-full text-center text-xs text-green-700 hover:underline focus-visible:outline-2 focus-visible:outline-green-600">
-          Need help signing in?
-        </button>
-        {showHelp && <p role="status" className="mt-3 rounded-xl bg-green-50 px-4 py-3 text-xs leading-relaxed text-green-800">
-          For a forgotten DNSC Google password, contact your college IT support through its existing support channel. SkillBridge administrators cannot reset your Google password. If your SkillBridge account is pending or not enrolled, contact your instructor or OJT coordinator for access review.
-        </p>}
-
-        <p className="border-t border-gray-100 mt-2 pt-2 text-center text-xs text-gray-500">
-          Administrator?{' '}
+        <div className="grid auto-rows-fr gap-3">
           <button
             type="button"
-            onClick={() => navigate('/admin/login')}
-            className="min-h-11 px-1 font-medium text-green-700 hover:text-green-800 hover:underline transition-colors focus-visible:outline-2 focus-visible:outline-green-600"
+            onClick={() => googleLogin()}
+            disabled={loading}
+            className="sb-auth-button"
           >
-            Sign in here
+            {loading ? (
+              <>
+                <svg className="motion-safe:animate-spin" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="9" stroke="#aaa" strokeWidth="2" strokeDasharray="42" strokeDashoffset="12"/>
+                </svg>
+                <span role="status">{preparing ? 'Preparing your dashboard…' : 'Signing in…'}</span>
+              </>
+            ) : (
+              <>
+                <svg width="20" height="20" viewBox="0 0 48 48" className="shrink-0" aria-hidden="true">
+                  <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                  <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                  <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                  <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.36-8.16 2.36-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                </svg>
+                {GOOGLE_BUTTON_TEXT}
+              </>
+            )}
           </button>
-        </p>
 
-      </div>
-      <p className="sb-login-footer">{SCHOOL_FOOTER}</p>
-    </AuthBackground>
+          <Link to="/login/password" className="sb-auth-button">
+            <span aria-hidden="true" className="shrink-0 text-green-700"><MailIcon size={20} /></span>
+            Sign in with email and password
+          </Link>
+        </div>
+
+    </AuthCard>
   )
 }

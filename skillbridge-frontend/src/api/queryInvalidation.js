@@ -5,6 +5,9 @@ const paths = {
   organization: [/^\/api\/admin\/institutes\/(?:\d+\/(?:programs\/(?:\d+\/(?:instructors\/|instructor-options\/)?)?)?)?$/, /^\/api\/management\/programs\/(?:\d+\/)?$/],
   assignments: [/^\/api\/admin\/institutes\/\d+\/programs\/\d+\/(?:instructors\/|instructor-options\/)$/, /^\/api\/management\/programs\/(?:\d+\/)?$/],
   email: [/^\/api\/instructor\/batches\/\d+\/(?:emails|email-progress)\/$/],
+  notifications: [/^\/api\/notifications\/$/],
+  activity: [/^\/api\/activity\/$/],
+  announcements: [/^\/api\/announcements\/(?:\d+\/)?$/],
   users: [/^\/api\/admin\/(users|stats|batch-instructors)\/$/, /^\/api\/auth\/me\/$/],
   management: [/^\/api\/admin\/management-actions\/$/, /^\/api\/retake-requests\/$/, /^\/api\/assessments\/\d+\/retake-request\/$/],
   students: [/^\/api\/admin\/(users|stats|reports|students\/recommendations)\/$/, /^\/api\/instructor\/(students\/recommendations|batches\/\d+\/(?:students|unenrolled)|companies)\/$/, /^\/api\/students\/me\/$/, /^\/api\/nlp\/students\/\d+\/text\/$/],
@@ -23,6 +26,9 @@ const coordinatorCatalog = /^\/api\/management\/programs\/\d+\/(?:partners\/(?:\
 for (const topic of ['catalog', 'organization', 'assignments', 'users', 'capacity', 'placements']) paths[topic].push(coordinatorCatalog)
 for (const topic of ['users', 'students', 'batches']) paths[topic].push(paths.email[0])
 paths.catalog.push(...paths.results, ...paths.capacity)
+paths.management.push(...paths.activity)
+paths.batches.push(...paths.activity, ...paths.notifications)
+paths.batches.push(...paths.announcements)
 paths.batches.push(/^\/api\/instructor\/companies\/$/, /^\/api\/nlp\/positions\/\d+\/text\/$/)
 paths.organization.push(paths.catalog[0], paths.catalog[1])
 for (const topic of ['organization', 'assignments', 'users']) paths[topic].push(/^\/api\/management\/organization-options\/$/)
@@ -34,7 +40,7 @@ for (const topic of ['organization', 'assignments']) paths[topic].push(...paths.
 paths.users.push(...paths.competencies)
 
 function containsScopedData(path) {
-  return /^\/api\/(?:instructor\/|management\/|placements(?:\/|$)|nlp\/students\/|retake-requests\/)/.test(path)
+  return /^\/api\/(?:instructor\/|management\/|placements(?:\/|$)|nlp\/students\/|retake-requests\/|activity\/|notifications\/|announcements\/)/.test(path)
 }
 
 export function queryAffected(url, change) {

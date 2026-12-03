@@ -1,5 +1,41 @@
 # Authentication and account recovery contract
 
+The Section I branch uses one sign-in chooser at `/login` with matching DNSC
+Google and email/password controls. Email/password opens a dedicated page at
+`/login/password` for students and instructors assigned manual sign-in and for
+admins. Existing `/admin/login` links redirect there.
+
+The form submits the registered email and password. SkillBridge uses the
+authenticated role to open the correct dashboard or student onboarding screen.
+Temporary passwords still lead to the required first-password change. The
+shared password form links to **Forgot password?** for accounts with verified
+recovery inboxes. The chooser retains DNSC Google recovery guidance. Verification
+and reset email messages use the branded action button. After the server confirms
+verification or a password change, the app shows a confirmation and a success
+toast. Reset requests keep the same inbox instructions for all addresses and
+tell users to check Spam or Junk, or Trash if they deleted the email.
+
+Google sign-in for students and instructors requires a verified DNSC Workspace
+identity at `@dnsc.edu.ph`. Manual student enrollment, instructor creation, and
+supported access changes accept valid personal or school addresses. An invitation
+goes to the registered address with the verification link and a 10-character
+temporary password. The temporary password can only be used after inbox
+verification and leads to the mandatory password change. Staff can switch new
+spreadsheet rows to Manual login together during review. Existing students keep
+their current sign-in method when re-enrolled.
+
+The chooser, email/password sign-in, account verification and recovery use the
+same card, typography and control styling. The reset form shows the password
+requirements and lets users reveal each password separately. Password validation
+errors appear next to the fields. Expired or used reset links show a **Request
+another reset link** action. The new form and confirmation headings receive
+keyboard focus when a link is rejected or an action succeeds.
+
+See the
+[Section I implementation checklist](IT_415_REQUIRED_SYSTEM_FEATURES_PLAN.md#resumed-work)
+for migration status and verification. The October presentation, authentication
+and assisted-recovery notes below describe the pre-Section I release.
+
 28 October notification follow-up: account and enrollment emails now use the
 shared [durable outbox](ENROLLMENT_EMAIL_DELIVERY.md). Provider acceptance is not
 delivery, and delivery is not a student acceptance/login requirement. The worker,
