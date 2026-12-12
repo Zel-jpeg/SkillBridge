@@ -208,8 +208,12 @@ another lookup. It reads at most 100 events and never sends another message.
 Verified webhooks remain the primary timely delivery source. Missing provider
 evidence remains unconfirmed, never fabricated as Delivered.
 
-The worker validates the current account, DNSC address, enrollment, batch and
-requesting staff assignment immediately before dispatch. Account/archive/address
+The worker validates the current account, address, enrollment, batch and
+requesting staff assignment immediately before dispatch. Google sign-in requires
+a DNSC address. Manual sign-in accepts the registered personal or school address.
+Enrollment email history includes manual verification invitations. Reissuing a
+pending invitation generates replacement credentials and invalidates the earlier
+ones. Account/archive/address
 or ownership changes cancel stale unsent notices. A change after HTTP submission
 cannot retract a message already in transit. Recipient addresses/content and raw
 provider error bodies are not placed in ordinary logs or staff notification cards.

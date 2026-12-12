@@ -107,6 +107,11 @@ def enrollment_content(student, batch):
     )
 
 
+def enrollment_email_eligible(student, batch):
+    return (batch.status == 'active' and student.role == 'student' and student.is_active and student.is_approved
+            and (student.sign_in_method == 'manual' or student.email.casefold().endswith('@dnsc.edu.ph')))
+
+
 def eligible(notice):
     from .account_credentials import SECRET_MAIL, mail_recipient_is_current
     if notice.key.startswith((SECRET_MAIL, 'account-message:')):
@@ -116,14 +121,12 @@ def eligible(notice):
         return False
     if notice.kind != 'enrollment':
         return True
-    if not notice.recipient.casefold().endswith('@dnsc.edu.ph'):
-        return False
     enrollment = BatchEnrollment.objects.select_related('batch__instructor').filter(
         pk=notice.enrollment_id, student=user, batch_id=notice.batch_id_snapshot,
         batch__status='active', student__is_approved=True,
         batch__instructor__is_active=True, batch__instructor__is_approved=True,
     ).first()
-    if not enrollment:
+    if not enrollment or not enrollment_email_eligible(user, enrollment.batch):
         return False
     # A request made by a former owner must not outlive their access assignment.
     return bool(notice.actor and notice.actor.is_active and (

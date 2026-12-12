@@ -81,6 +81,13 @@
 .sb-auth-confirmation { background: #ecf8f0; color: #174d34; border: 1px solid #d1ebda; }
 .sb-auth-alert > span, .sb-auth-confirmation > span { flex-shrink: 0; margin-top: 2px; }
 .sb-auth-requirements { padding: 10px 12px; border-radius: 9px; background: #f2f6f3; color: var(--auth-muted); font-size: 13px; line-height: 1.5; }
+.sb-auth-password-rules { margin-top: 2px; }
+.sb-auth-password-rules strong { color: var(--auth-ink); }
+.sb-auth-password-rules ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); gap: 4px 10px; margin-top: 6px; }
+.sb-auth-password-rules li { display: flex; align-items: flex-start; gap: 6px; }
+.sb-auth-password-rules li[data-met="true"] { color: var(--auth-accent); }
+.sb-auth-rule-icon { display: grid; place-items: center; width: 15px; height: 20px; flex: 0 0 15px; }
+.sb-auth-rule-icon > span { width: 13px; height: 13px; border: 1px solid currentColor; border-radius: 50%; }
 .sb-login-footer {
   margin: 16px 0 0;
   color: #e2eee6;

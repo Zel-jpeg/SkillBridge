@@ -25,8 +25,9 @@ spreadsheet rows to Manual login together during review. Existing students keep
 their current sign-in method when re-enrolled.
 
 The chooser, email/password sign-in, account verification and recovery use the
-same card, typography and control styling. The reset form shows the password
-requirements and lets users reveal each password separately. Password validation
+same card, typography and control styling. The first-login and reset forms show
+which password requirements are met as the user types, with a checkmark and a
+screen-reader progress update. Users can reveal each password separately. Password validation
 errors appear next to the fields. Expired or used reset links show a **Request
 another reset link** action. The new form and confirmation headings receive
 keyboard focus when a link is rejected or an action succeeds.

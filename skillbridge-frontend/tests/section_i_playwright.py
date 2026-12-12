@@ -116,7 +116,16 @@ with sync_playwright() as playwright:
         page.get_by_role('button', name='Sign in', exact=True).click()
         expect(page.get_by_role('heading', name='Choose your permanent password')).to_be_visible()
         assert page.evaluate("localStorage.getItem('sb-token')") is None
-        page.get_by_label('New password', exact=True).fill('Synthetic!New123')
+        new_password = page.get_by_label('New password', exact=True)
+        rules = page.locator('#new-password-rule')
+        expect(new_password).to_have_attribute('aria-describedby', 'new-password-rule')
+        expect(rules.get_by_role('status')).to_have_text('0 of 5 password requirements met.')
+        for typed, satisfied in [('a', 1), ('A', 2), ('1', 3), ('!', 4), ('bcde', 5)]:
+            new_password.press_sequentially(typed)
+            expect(rules.locator('li[data-met="true"]')).to_have_count(satisfied)
+        new_password.press('Backspace')
+        expect(rules.get_by_text('At least 8 characters', exact=False)).to_contain_text('still needed')
+        new_password.fill('Synthetic!New123')
         page.get_by_label('Confirm new password', exact=True).fill('Synthetic!New123')
         page.get_by_role('button', name='Save password').click()
         expect(page.get_by_text('Password updated. Sign in with your new password.')).to_be_visible()
@@ -138,7 +147,10 @@ with sync_playwright() as playwright:
         expect(page.get_by_role('status')).to_contain_text('If this account supports password reset')
         expect(page.get_by_role('heading', name='Check your recovery inbox')).to_be_visible()
         page.goto(BASE + '/account-action#mode=reset&token=synthetic-valid-reset')
-        page.get_by_label('New password', exact=True).fill('Synthetic!New123')
+        new_password.fill('Synthetic123 ')
+        expect(rules.get_by_text('One special character', exact=False)).to_contain_text('still needed')
+        new_password.fill('Synthetic!New123')
+        expect(rules.get_by_role('status')).to_have_text('5 of 5 password requirements met.')
         page.get_by_role('button', name='Show new password', exact=True).click()
         expect(page.get_by_label('New password', exact=True)).to_have_attribute('type', 'text')
         page.get_by_role('button', name='Hide new password', exact=True).click()
@@ -246,6 +258,6 @@ with sync_playwright() as playwright:
         expect(bell).to_be_focused()
         fixture.context.close()
     browser.close()
-print(json.dumps({'widths': [375, 1440], 'checks': ['restricted login', 'expired reset feedback and recovery form',
+print(json.dumps({'widths': [375, 1440], 'checks': ['restricted login', 'live password requirements on setup and reset', 'expired reset feedback and recovery form',
     'announcement preview/publish', 'history open/unread', 'bell read/unread and keyboard focus',
     'activity scope and filters']}))

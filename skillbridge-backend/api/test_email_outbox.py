@@ -213,6 +213,48 @@ class EmailOutboxTests(TestCase):
         self.assertEqual(EmailNotice.objects.count(), 0)
         self.post.assert_not_called()
 
+    def test_personal_email_manual_invitation_appears_and_can_be_reissued(self):
+        from .account_credentials import invite_manual, mail_contents
+        from .models import AccountChallenge
+
+        self.student.email = 'student@example.com'
+        self.student.save(update_fields=['email'])
+        invite = invite_manual(self.student, actor=self.owner, enrollment=self.enrollment)
+        initial = AccountChallenge.objects.get(account=self.student)
+        row = self.client.get(self.url).data['rows'][0]
+        self.assertTrue(row['eligible'])
+        self.assertTrue(row['manual_invitation_pending'])
+        self.assertEqual((row['status'], row['notice']['id']), ('queued', str(invite.pk)))
+        self.assertNotIn('body', row['notice'])
+        self.assertEqual(self.action('send').data['changed'], 0)
+        self.assertEqual(process_one(), 1)
+        self.post.assert_called_once()
+        self.assertEqual(self.post.call_args.kwargs['json']['to'][0]['email'], self.student.email)
+        self.assertEqual(self.client.get(self.url).data['rows'][0]['status'], 'accepted')
+        EmailNotice.objects.filter(pk=invite.pk).update(updated_at=timezone.now() - timedelta(minutes=16))
+        self.assertEqual(self.action('resend', reason='Requested a fresh invitation').data['changed'], 1)
+        other = EmailNotice.objects.exclude(pk=invite.pk).get()
+        self.assertEqual((other.kind, other.status, other.recipient), ('account', 'queued', self.student.email))
+        self.assertIn('Temporary password', mail_contents(other)[0])
+        initial.refresh_from_db()
+        self.assertIsNotNone(initial.consumed_at)
+        self.assertEqual(self.client.get(self.url).data['rows'][0]['notice']['id'], str(other.pk))
+
+    def test_personal_email_welcome_requires_manual_sign_in(self):
+        self.student.email = 'student@example.com'
+        self.student.save(update_fields=['email'])
+        self.assertFalse(self.client.get(self.url).data['rows'][0]['eligible'])
+        self.assertEqual(self.action('send').data['changed'], 0)
+
+        self.student.login_method = 'manual'
+        self.student.email_verified_at = timezone.now()
+        self.student.save(update_fields=['login_method', 'email_verified_at'])
+        self.assertTrue(self.client.get(self.url).data['rows'][0]['eligible'])
+        self.assertEqual(self.action('send').data['changed'], 1)
+        self.assertEqual(process_one(), 1)
+        self.post.assert_called_once()
+        self.assertIn('existing SkillBridge email and password', self.post.call_args.kwargs['json']['textContent'])
+
     def test_duplicate_command_and_stale_review_are_safe(self):
         notice = self.notice(held=True)
         token = self.client.get(self.url).data['review_token']

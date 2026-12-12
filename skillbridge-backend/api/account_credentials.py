@@ -24,6 +24,7 @@ VERIFY_LIFETIME = timedelta(hours=24)
 FIRST_LOGIN_LIFETIME = timedelta(minutes=10)
 RESET_LIFETIME = timedelta(minutes=30)
 SECRET_MAIL = 'private-account:'
+MANUAL_INVITATION_SUBJECT = 'Verify your SkillBridge account'
 PASSWORD_RULE = 'Use at least 8 characters with a lowercase letter, uppercase letter, number, and special character.'
 PUBLIC_ERROR = 'This link has expired or has already been used. Request a new one.'
 TOKEN_FORMAT = re.compile(r'[A-Za-z0-9_-]{43}')
@@ -203,6 +204,10 @@ def mail_recipient_is_current(notice):
             return staff_can_change(current)
         if current.purpose == 'reset':
             return notice.recipient == recovery_recipient(account)
+        if current.purpose == 'verify' and notice.enrollment_id and not BatchEnrollment.objects.filter(
+            pk=notice.enrollment_id, student=account, batch_id=notice.batch_id_snapshot, batch__status='active',
+        ).exists():
+            return False
     return notice.recipient.casefold() == account.email.casefold() or (
         account.role == 'admin' and notice.recipient == recovery_recipient(account)
     )
@@ -227,7 +232,7 @@ def invite_manual(account, *, actor=None, enrollment=None):
     account.set_password(temporary)
     account.save(update_fields=['login_method', 'email_verified_at', 'temporary_password_until', 'password'])
     return credential_notice(
-        challenge, token, 'Verify your SkillBridge account',
+        challenge, token, MANUAL_INVITATION_SUBJECT,
         'Verify your email to activate your SkillBridge account. Your verification link and temporary password expire after 24 hours.',
         temporary=temporary, actor=actor, enrollment=enrollment,
     )

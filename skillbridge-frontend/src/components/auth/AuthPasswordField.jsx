@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 
-export default function AuthPasswordField({ label, value, onChange, autoComplete, describedBy, minLength, maxLength, invalid, disabled }) {
+export default function AuthPasswordField({ label, value, onChange, autoComplete, describedBy, minLength, maxLength, invalid, disabled, children }) {
   const id = useId()
   const [visible, setVisible] = useState(false)
   return <div className="sb-auth-field">
@@ -12,5 +12,6 @@ export default function AuthPasswordField({ label, value, onChange, autoComplete
       <button type="button" className="sb-auth-password-toggle" aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
         aria-controls={id} onClick={() => setVisible(current => !current)} disabled={disabled}>{visible ? 'Hide' : 'Show'}</button>
     </div>
+    {children}
   </div>
 }

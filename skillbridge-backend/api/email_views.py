@@ -10,6 +10,7 @@ import uuid
 from django.conf import settings
 from django.core import signing
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
@@ -17,10 +18,11 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
-from .email_outbox import UNSENT, email_storage_ready, enrollment_content, publish, record_event
+from .account_credentials import MANUAL_INVITATION_SUBJECT, SECRET_MAIL, account_mail_available, invite_manual
+from .email_outbox import UNSENT, email_storage_ready, enrollment_content, enrollment_email_eligible, publish, record_event
 from .management_access import record_action
 from .email_progress import progress_groups, snapshot
-from .models import (Batch, BatchEnrollment, EmailCommand, EmailDispatchControl, EmailNotice)
+from .models import (Batch, BatchEnrollment, EmailCommand, EmailDispatchControl, EmailNotice, User)
 
 LABELS = {'held': 'Not scheduled', 'queued': 'Queued', 'sending': 'Sending',
           'quota': 'Waiting for daily allowance', 'retry': 'Retry scheduled',
@@ -66,9 +68,11 @@ def setup_pending():
 
 def roster(batch):
     enrollments = list(BatchEnrollment.objects.filter(batch=batch).select_related('student').order_by('student__name', 'pk'))
-    notices = EmailNotice.objects.filter(kind='enrollment', batch_id_snapshot=batch.pk,
-        enrollment_id__in=[enrollment.pk for enrollment in enrollments]).only(
-            'id', 'enrollment_id', 'status', 'reason', 'created_at', 'updated_at', 'due_at',
+    # Older manual invitations already have these fields. Exclude recovery and access-change emails.
+    notices = EmailNotice.objects.filter(batch_id_snapshot=batch.pk,
+        enrollment_id__in=[enrollment.pk for enrollment in enrollments]).filter(
+            Q(kind='enrollment') | Q(kind='account', key__startswith=SECRET_MAIL, subject=MANUAL_INVITATION_SUBJECT)).only(
+            'id', 'kind', 'enrollment_id', 'status', 'reason', 'created_at', 'updated_at', 'due_at',
             'attempts', 'accepted_at', 'delivered_at').prefetch_related('delivery_attempts').order_by('-created_at', '-pk')
     latest, history = {}, {}
     for notice in notices:
@@ -80,11 +84,13 @@ def roster(batch):
 
 
 def fingerprint(enrollments, latest):
-    return hashlib.sha256(json.dumps([
-        [e.pk, e.student_id, e.student.email, e.student.is_active, e.student.is_approved,
-         str(latest[e.pk].pk), latest[e.pk].status, latest[e.pk].updated_at.isoformat()]
-        if e.pk in latest else [e.pk, e.student_id, e.student.email, e.student.is_active, e.student.is_approved]
-        for e in enrollments], separators=(',', ':')).encode()).hexdigest()
+    rows = []
+    for enrollment in enrollments:
+        student, notice = enrollment.student, latest.get(enrollment.pk)
+        rows.append([enrollment.pk, student.pk, student.email, student.is_active, student.is_approved,
+                     student.sign_in_method, student.temporary_password_until,
+                     [str(notice.pk), notice.status, notice.updated_at] if notice else None])
+    return hashlib.sha256(json.dumps(rows, default=str, separators=(',', ':')).encode()).hexdigest()
 
 
 def serialize(notice):
@@ -113,7 +119,8 @@ def enrollment_emails(request, batch_id):
         status = notice.status if notice else 'history_unavailable'
         rows.append({'student_id': person.pk, 'enrollment_id': enrollment.pk, 'name': person.name,
                      'school_id': person.school_id, 'email': person.email, 'photo_url': person.photo_url,
-                     'eligible': person.is_active and person.is_approved and batch.status == 'active' and person.email.casefold().endswith('@dnsc.edu.ph'),
+                     'eligible': enrollment_email_eligible(person, batch),
+                     'manual_invitation_pending': person.sign_in_method == 'manual' and person.temporary_password_until is not None,
                      'status': status, 'label': LABELS[status],
                      'notice': serialize(notice) if notice else None,
                      'history': [serialize(n) for n in history.get(enrollment.pk, [])]})
@@ -171,8 +178,21 @@ def change_emails(request, batch_id):
         selected = [e for e in enrollments if e.student_id in ids]
         if len(selected) != len(ids):
             raise ValidationError({'error': 'Choose students currently enrolled in this batch.'})
+        # Match the student access action's lock order before reissuing credentials.
+        current_ids = list(BatchEnrollment.objects.filter(pk__in=[e.pk for e in selected])
+                           .order_by('pk').select_for_update().values_list('pk', flat=True))
+        if len(current_ids) != len(ids):
+            return Response({'error': 'Enrollment changed. Refresh and review the selection again.'}, status=409)
+        people = {person.pk: person for person in User.objects.select_for_update().filter(pk__in=ids).order_by('pk')}
+        if len(people) != len(ids):
+            return Response({'error': 'Recipients changed. Refresh and review the selection again.'}, status=409)
+        for enrollment in selected:
+            enrollment.student = people[enrollment.student_id]
         locked = {notice.pk: notice for notice in EmailNotice.objects.select_for_update().filter(
             pk__in=[latest[e.pk].pk for e in selected if e.pk in latest])}
+        latest.update({notice.enrollment_id: notice for notice in locked.values()})
+        if reviewed['fingerprint'] != fingerprint(enrollments, latest):
+            return Response({'error': 'Email status or recipients changed. Refresh and review the selection again.'}, status=409)
         suppressed_addresses = {(student_id, email.casefold()) for student_id, email in EmailNotice.objects.filter(
             student_id__in=ids, suppressed=True).values_list('student_id', 'recipient')}
         updates, new_notices, group_notices = [], [], []
@@ -180,11 +200,9 @@ def change_emails(request, batch_id):
         now = timezone.now()
         for enrollment in selected:
             person, notice = enrollment.student, latest.get(enrollment.pk)
-            if not person.is_active or not person.is_approved or not person.email.casefold().endswith('@dnsc.edu.ph'):
+            if not enrollment_email_eligible(person, batch):
                 skipped += 1
                 continue
-            if notice:
-                notice = locked[notice.pk]
             status = notice.status if notice else 'history_unavailable'
             if action in ('hold', 'cancel'):
                 if notice and status in UNSENT:
@@ -199,7 +217,25 @@ def change_emails(request, batch_id):
             if suppressed:
                 skipped += 1
                 continue
-            if action == 'retry' and notice and status == 'failed' and notice.reason in ('configuration', 'connection', 'rate_limit'):
+            retry = action == 'retry' and status == 'failed' and notice.reason in ('configuration', 'connection', 'rate_limit')
+            resend = action == 'resend' and status in ('accepted', 'provider_pending', 'delivered', 'uncertain', 'failed', 'cancelled')
+            pending_manual = person.sign_in_method == 'manual' and person.temporary_password_until is not None
+            if resend and notice.updated_at > now - timedelta(minutes=15):
+                skipped += 1
+                continue
+            if pending_manual and (retry or resend or action == 'send' and status in ('held', 'history_unavailable')):
+                if not account_mail_available() or (notice and action != 'resend' and person.email.casefold() != notice.recipient.casefold()):
+                    skipped += 1
+                    continue
+                if status == 'held':
+                    notice.status, notice.reason = 'cancelled', ''
+                    updates.append(notice)
+                group_notices.append(invite_manual(person, actor=request.user, enrollment=enrollment))
+                changed += 1
+            elif retry and notice.kind == 'account':
+                # A completed invitation's credential payload has already been erased.
+                skipped += 1
+            elif retry:
                 if person.email.casefold() != notice.recipient.casefold():
                     skipped += 1
                     continue
@@ -217,10 +253,7 @@ def change_emails(request, batch_id):
                 updates.append(notice)
                 group_notices.append(notice)
                 changed += 1
-            elif (action == 'send' and notice is None) or (action == 'resend' and status in ('accepted', 'provider_pending', 'delivered', 'uncertain', 'failed', 'cancelled')):
-                if notice and notice.updated_at > timezone.now() - timedelta(minutes=15):
-                    skipped += 1
-                    continue
+            elif (action == 'send' and notice is None) or resend:
                 subject, body, html = enrollment_content(person, batch)
                 new_notices.append(EmailNotice(key=f'{request_id}:{person.pk}', kind='enrollment',
                     student=person, enrollment=enrollment, batch_id_snapshot=batch.pk, actor=request.user,

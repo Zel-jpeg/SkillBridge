@@ -24,6 +24,30 @@ const actionDescriptions = {
 }
 const completedTitles = { verify: 'Email verified', 'admin-email': 'Recovery inbox verified', 'change-email': 'Sign-in change confirmed', 'first-password': 'Password saved', reset: 'Password reset complete' }
 
+function PasswordRequirements({ password }) {
+  const requirements = [
+    ['At least 8 characters', [...password].length >= 8],
+    ['One uppercase letter', /[A-Z]/.test(password)],
+    ['One lowercase letter', /[a-z]/.test(password)],
+    ['One number', /[0-9]/.test(password)],
+    // Python's whitespace check also includes the four ASCII information separators.
+    // eslint-disable-next-line no-control-regex
+    ['One special character', /[^\p{L}\p{N}_\p{White_Space}\u{1c}-\u{1f}]/u.test(password)],
+  ]
+  const metCount = requirements.filter(([, met]) => met).length
+
+  return <div id="new-password-rule" className="sb-auth-requirements sb-auth-password-rules">
+    <p><strong>Password requirements</strong></p>
+    <ul role="list">
+      {requirements.map(([label, met]) => <li key={label} data-met={met}>
+        <span className="sb-auth-rule-icon" aria-hidden="true">{met ? <CheckCircleIcon size={15} /> : <span />}</span>
+        <span>{label}<span className="sr-only">{met ? ' (met)' : ' (still needed)'}</span></span>
+      </li>)}
+    </ul>
+    <p role="status" className="sr-only">{metCount} of {requirements.length} password requirements met.</p>
+  </div>
+}
+
 function failureMessage(error) {
   const response = error.response?.data
   const message = response?.password ?? response?.token ?? response?.email ?? response?.error
@@ -133,9 +157,10 @@ function AccountActionForm({ forgot, mode, token, googleChange }) {
               value={email} onChange={event => { setEmail(event.target.value); setError('') }} />
           </div>}
           {passwordMode && <>
-            <p id="new-password-rule" className="sb-auth-requirements"><strong>Password requirements.</strong> Use at least 8 characters, including an uppercase letter, a lowercase letter, a number, and a special character.</p>
             <AuthPasswordField label="New password" autoComplete="new-password" describedBy={passwordError ? 'new-password-rule password-error' : 'new-password-rule'}
-              minLength={8} maxLength={128} value={password} disabled={busy} invalid={Boolean(passwordError)} onChange={value => { setPassword(value); setPasswordError('') }} />
+              minLength={8} maxLength={128} value={password} disabled={busy} invalid={Boolean(passwordError)} onChange={value => { setPassword(value); setPasswordError('') }}>
+              <PasswordRequirements password={password} />
+            </AuthPasswordField>
             <AuthPasswordField label="Confirm new password" autoComplete="new-password" describedBy={passwordError ? 'password-error' : undefined}
               minLength={8} maxLength={128} value={confirmation} disabled={busy} invalid={Boolean(passwordError)} onChange={value => { setConfirmation(value); setPasswordError('') }} />
             {passwordError && <AuthAlert><p id="password-error">{passwordError}</p></AuthAlert>}

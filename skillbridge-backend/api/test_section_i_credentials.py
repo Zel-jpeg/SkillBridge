@@ -203,7 +203,11 @@ class SectionICredentialsTests(TestCase):
         self.assertEqual(result.data['summary']['enrolled'], 2)
         manual = User.objects.get(email=items[1]['email'])
         self.assertEqual(manual.sign_in_method, 'manual')
-        self.assertEqual(EmailNotice.objects.filter(student=manual, key__startswith=SECRET_MAIL).count(), 1)
+        invitation = EmailNotice.objects.get(student=manual, key__startswith=SECRET_MAIL)
+        roster = self.client.get(reverse('enrollment_emails', args=[self.batch.pk])).data
+        row = next(row for row in roster['rows'] if row['student_id'] == manual.pk)
+        self.assertTrue(row['eligible'])
+        self.assertEqual((row['status'], row['notice']['id']), ('queued', str(invitation.pk)))
         existing = self.client.post(endpoint + 'preview/', {
             'students': [{**items[1], 'login_method': 'google'}],
         }, format='json').data['rows'][0]
