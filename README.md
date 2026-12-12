@@ -18,31 +18,41 @@ The system covers assessment, recommendation, placement decisions, and recommend
 - [Verification](#verification)
 - [Deployment and operations](#deployment-and-operations)
 - [Documentation](#documentation)
+- [Development team](#development-team)
 - [Development conventions](#development-conventions)
 - [Licensing and acknowledgments](#licensing-and-acknowledgments)
 
 ## Key capabilities
 
-- **Institution and program management:** Configurable institutes, programs, instructor assignments, institute-shared skill definitions, and versioned program competency frameworks.
-- **Batch enrollment:** Program-specific batches, reviewed enrollment imports, student profile confirmation, and retained enrollment history. Existing institute-shared batches preserve their full mixed-program rosters.
-- **Assessment management:** Manual authoring, scheduling, publication, duplication, archiving, required-completion settings, and multiple-choice, true/false, and identification questions.
-- **Questionnaire exchange:** AIKEN and SkillBridge text import/export, plus Excel/CSV import with previews, answer-key review, and category mapping.
-- **Assessment integrity and recovery:** Server-validated submissions, timed attempts, interruption handling, reviewed retake requests, and retained attempt history.
-- **Competency results:** Individual assessment scores and batch-level combined category evidence, with separate completion and freshness gates.
-- **Partner and position catalogs:** Program eligibility, competency requirements, available slots, partner locations, and scoped coordinator catalog management.
-- **Placement decision support:** Assessment-led position rankings, provisional suggestions, coordinator approval or rejection, manual assignment, shared-capacity checks, and saved decision evidence.
-- **Reports and analytics:** Scoped assessment, competency, placement, and capacity views; geographic placement views; and CSV/PDF reports, with spreadsheet exports in placement reporting.
-- **Notifications and data freshness:** Recipient-scoped live updates and a durable email outbox for account and enrollment notices when delivery services are configured.
+- **Accounts and secure access.** Staff enroll students and add or approve instructors. Assigned Google accounts use a verified DNSC identity. Manual invitations use branded email verification and temporary credentials, with a required password change before normal access. Manual account recovery uses a single-use reset link. The designated administrator can use self-service recovery after verifying a separate inbox. Authorized staff can review or change eligible students’ sign-in method or email address.
+- **Dashboards and personal workspace.** Each role has its own dashboard, navigation, notification history, and activity views. Students confirm their enrollment profile, add or update contact and address information, and pin their location for distance and map views.
+- **Institution and program management.** Administrators manage institutes, programs, accounts and instructor grants. Assigned staff work with institute-shared skills and versioned competency frameworks, skill categories, and tags for their programs.
+- **Batch enrollment and cycle history.** Staff create and manage program batches, enroll individual students or review spreadsheet imports, monitor enrollment mail, and transfer or re-enroll eligible students. An administrator handles transfers between instructors. Batch closeout, archives, reactivation and historical records retain earlier assessment and decision evidence. Existing institute-shared batches preserve their full mixed-program rosters.
+- **Assessment management.** Staff author and schedule multiple-choice, true/false, and identification assessments. Per-assessment settings control required completion and inclusion in competency evidence. Staff can save drafts, publish, duplicate, archive or restore eligible assessments, and use question category and tag suggestions during authoring.
+- **Questionnaire exchange.** AIKEN and SkillBridge text import and export preserve the supported questions and answer keys. Excel and CSV import includes templates, previews, selection, answer-key review and category mapping.
+- **Assessment attempts and retakes.** Students follow the timed question, review and submit flow. Server validation, interruption handling, saved attempt history, scoped time extensions, and staff review of retake requests support recovery and fairness.
+- **Competency results and maps.** Students see individual assessment results and combined category evidence for the current batch. Completion and freshness checks control access to ranked matches. Students can inspect position requirements, score details, and map and distance views, then see saved placement decisions and previous batch records.
+- **Partner and position catalogs.** Administrators and scoped instructors manage partner profiles, locations, openings, program eligibility, competency requirements and available slots. Access and history determine which records can be edited, archived or deleted.
+- **Placement decision support.** Staff review assessment-led rankings and provisional suggestions, then approve, decline, manually assign or remove placements as their role permits. The API checks shared capacity and eligibility and saves the evidence behind each decision.
+- **Reports and analytics.** Staff see scoped assessment, competency, placement and capacity results, including geographic placement views. Reports offer CSV and PDF exports, with spreadsheet export in placement reporting. Administrators can refresh recommendations, review model readiness and diagnostics, select an available active preprocessing model, and run comparisons on synthetic workflow data.
+- **Live notifications, announcements and activity.** The notification bell and history update automatically and support read, unread, and mark-all-as-read actions. The worker creates scheduled reminders for unfinished required assessments. Staff can preview, publish, edit and withdraw announcements for authorized audiences. Role-scoped Activity Logs support search and filters, and relevant audit events link to affected users’ notices.
+- **Durable email delivery.** The outbox queues branded account, enrollment, verification, password and access notices. Authorized staff can review delivery status and retry eligible enrollment notices. A queued job and a provider-accepted message have separate statuses from confirmed delivery.
 
 ## User roles and access
 
 | Role | Sign-in | Main responsibilities |
 | --- | --- | --- |
-| Student | Verified DNSC Google account | Complete profile setup, take assigned assessments, review results and recommendations, request retakes, and view previous batch records. Access requires the applicable approval and enrollment checks. |
-| Instructor / OJT coordinator | Verified DNSC Google account and approved active account | Manage owned batches within assigned programs, enroll students, maintain permitted competency definitions and catalog entries, author assessments, review retakes, and make placement decisions. |
-| Administrator | Individual email and password | Manage institutes, programs, accounts, instructor grants, shared catalogs, assessments, batches, reports, and recommendation maintenance across the system. |
+| Student | Verified `@dnsc.edu.ph` Google identity or activated manual account, as assigned by staff | Confirm an approved enrollment, set up a profile, take assessments, review results and recommendations, request retakes, and see placements and previous batch records. |
+| Instructor / OJT coordinator | Verified `@dnsc.edu.ph` Google identity or activated manual account, with active and approved instructor access | Manage owned batches in assigned programs, enroll students, maintain authorized competency and catalog records, author assessments, review retakes, and make placement decisions. |
+| Administrator | Individual email and password | Manage institutes, programs, users, instructor grants, shared catalogs, assessments and batches. Review reports, placement and activity across authorized scopes and maintain recommendations. |
 
 Authorization is enforced by the Django API. Program grants, batch ownership, enrollment, account state, and record eligibility determine access; frontend navigation reflects those rules. Shared catalog visibility does not itself grant placement eligibility.
+
+Staff assign a sign-in method during enrollment or account creation. SkillBridge has no public self-registration form.
+
+- **Continue with DNSC Google Account** requires a verified `@dnsc.edu.ph` account.
+- **Sign in with email and password** supports administrators and manual accounts. Students and instructors assigned manual sign-in can use their registered personal or school email. Open the invitation, verify your email, sign in with the temporary password, and choose a new password.
+- **Forgot password?** sends eligible accounts a single-use reset link that expires after 30 minutes.
 
 ## Technology and architecture
 
@@ -104,13 +114,15 @@ SkillBridge/
 
 The following commands use **PowerShell** and start from the repository root. The backend and frontend run in separate terminals. See [local setup and operations](knowledge/LOCAL_SETUP_AND_OPERATIONS.md) for detailed recovery guidance and environment-specific notes.
 
+End users need a device with an up-to-date web browser, an internet connection for hosted use, and the sign-in method assigned to their account. Allow the Google pop-up when using DNSC Google sign-in. Laptop or desktop screens give staff more room for tables, maps, and assessment editors. The project does not specify a measured end-user CPU, RAM or storage minimum.
+
 ### 1. Install prerequisites
 
 - Git.
 - Python **3.13** and pip. The checked-in hosted runtime selection is in [`.python-version`](skillbridge-backend/.python-version); the local lock targets Windows Python 3.13.
 - Node.js **24** and npm, matching the documented local reference runtime.
 - PostgreSQL server and command-line tools. The documented local reference uses PostgreSQL **17**.
-- A Google OAuth web client registered for your local frontend origin if you need student or instructor sign-in.
+- A Google OAuth web client registered for the local frontend origin if you need DNSC Google sign-in.
 
 Use a dedicated local development database. Existing student records and hosted databases are not development or test fixtures.
 
@@ -177,9 +189,9 @@ VITE_SUPABASE_REALTIME_PILOT=false
 
 `VITE_API_URL` is the API server origin, without an `/api` suffix. For Google sign-in, use the same public web client ID in frontend `VITE_GOOGLE_CLIENT_ID` and backend `GOOGLE_OAUTH_CLIENT_ID`, and register `http://localhost:5173` as an authorized JavaScript origin. Restart Vite after changing its environment values.
 
-Open [the local application](http://localhost:5173). The application administrator sign-in is at [http://localhost:5173/admin/login](http://localhost:5173/admin/login). The backend readiness probe is [http://127.0.0.1:8000/api/health/](http://127.0.0.1:8000/api/health/) and checks database connectivity.
+Open [the local application](http://localhost:5173). The [email and password form](http://localhost:5173/login/password) serves administrators and manual accounts. Older `/admin/login` links redirect there. The [backend readiness probe](http://127.0.0.1:8000/api/health/) checks database connectivity.
 
-An empty local database has no enrolled students or approved instructors. Use the administrator workflows to configure institutes and programs, add or approve instructors, assign program access, and prepare batches and enrollments. Student and instructor sign-in requires verified `@dnsc.edu.ph` Google identities; creating a local password does not bypass that requirement.
+An empty local database has no enrolled students or approved instructors. Use the administrator workflows to configure institutes and programs, add or approve instructors, assign program access, and prepare batches and enrollments. Use isolated test fixtures for account email flows when external delivery is disabled. Real Google sign-in requires a verified DNSC identity and the account’s approval and enrollment rules still apply.
 
 ## Configuration
 
@@ -190,10 +202,12 @@ Safe templates are provided in [backend `.env.example`](skillbridge-backend/.env
 | Django runtime | `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS` | Private application key, development mode, and accepted hosts. |
 | PostgreSQL | `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | Application database connection. `DB_CONNECT_TIMEOUT`, `DB_SSLMODE`, and `DB_SSLROOTCERT` control connection behavior and TLS. |
 | Origins | `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS` | Exact frontend origins permitted to call the API. |
+| Trusted proxy | `TRUSTED_PROXY_COUNT` | Leave at `0` locally. Set on a hosted system only after verifying the proxy chain. |
 | Google sign-in | `GOOGLE_OAUTH_CLIENT_ID`, `VITE_GOOGLE_CLIENT_ID` | Matching public OAuth web client IDs for backend verification and frontend sign-in. |
 | Frontend API | `VITE_API_URL` | Backend server origin used by the shared Axios client. |
 | Optional images/evidence | `SUPABASE_STORAGE_URL`, `SUPABASE_STORAGE_SERVICE_KEY`, `COMPANY_IMAGE_BUCKET`, `RETAKE_EVIDENCE_BUCKET` | Backend-managed image storage and private retake evidence. Image-free partner management works without Storage configuration. |
-| Optional email delivery | `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_WEBHOOK_SECRET` | Queued account/enrollment notices and authenticated delivery-event handling. See the template for SMTP and quota settings. |
+| Optional email delivery | `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_WEBHOOK_SECRET`, `BREVO_ACCOUNT_EMAIL_RESERVE`, `EMAIL_TIMEOUT` | Configure the durable Brevo HTTPS worker and authenticated delivery events. The template also documents optional settings for the legacy isolated SMTP diagnostic path. |
+| Manual account mail and designated admin recovery | `ACCOUNT_MAIL_ENCRYPTION_KEY`, `ADMIN_RECOVERY_ACCOUNT`, `ADMIN_RECOVERY_EMAIL` | Keep the Fernet key private and consistent between the backend and email worker. Set the designated admin’s sign-in account and independent recovery inbox privately, then verify that inbox in SkillBridge. |
 | Optional Realtime pilot | `REALTIME_PILOT_*`, `SUPABASE_REALTIME_*`, `VITE_SUPABASE_REALTIME_PILOT` | Separately provisioned, restricted pilot; leave disabled for ordinary development. |
 
 The default selected NLP preprocessor is **spaCy Medium**. `requirements-nlp-spacy.txt` installs the pinned spaCy/Medium resources. `requirements-nlp.txt` adds Stanza and the SBERT MiniLM comparison runtime. Run `python scripts/prepare_nlp.py --download` from the backend to provision and verify the model files before running comparisons. Admins can compare Medium, Stanza and MiniLM on the synthetic workflow. Live settings support Medium and Stanza. When Stanza fails, matching tries Medium. If Medium is unavailable, matching uses the deterministic fallback and records which model actually ran. NLP preprocessing supports text matching without changing identification-answer grading.
@@ -262,19 +276,21 @@ Local tests verify the exercised behavior. Live Google sign-in, email delivery, 
 
 ## Deployment and operations
 
-The repository includes deployment configuration for:
+On 12 December 2026, the [hosted sign-in page](https://skillbridge-ic.vercel.app/) returned HTTP 200 and the Railway health endpoint at `/api/health/` returned HTTP 404. Use the [local setup](#local-development) while the API is offline. Once it is available, verify hosted sign-in and email delivery.
+
+The repository includes the following deployment references.
 
 | Service | Configuration | Behavior |
 | --- | --- | --- |
 | Frontend | [Vercel configuration](skillbridge-frontend/vercel.json) | Use `skillbridge-frontend` as the root, `npm ci` to install, `npm run build` to build, and `dist` as output. Includes SPA rewrites and security headers. |
-| Backend web | [Railway web configuration](railway.toml) | Commands run from `skillbridge-backend`; installs production requirements, collects static files, runs migrations before deployment, and starts Gunicorn/gevent. Readiness path: `/api/health/`. |
-| Email worker | [Railway worker configuration](railway-email-worker.toml) | Separate service running `python manage.py process_email_outbox`. Processes saved notices when delivery is configured. |
+| Backend web | [Railway web command reference](railway.toml) | Runs from `skillbridge-backend`, installs production requirements, collects static files, applies reviewed migrations before deployment, and starts Gunicorn/gevent. The readiness path is `/api/health/`. |
+| Email and reminder worker | [Railway worker command reference](railway-email-worker.toml) | Runs `python manage.py process_email_outbox` as a separate service. It processes saved notices when delivery is configured and checks assessment reminder windows about once a minute. |
 
 The [production requirements](skillbridge-backend/requirements-production.txt) constrain dependencies to the tested lock and include the selected NLP resources. The backend [Procfile](skillbridge-backend/Procfile) also contains web and worker commands. Use Django `runserver` for Windows development; the Gunicorn service configuration targets Linux hosting.
 
 For a new hosted environment, configure production secrets, database TLS, accepted hosts, exact CORS origins, Google authorized origins, frontend API values, and the host-specific Content Security Policy in `vercel.json`. The checked-in CSP includes existing service origins and must be reviewed when domains or providers change. Production Django settings default to HTTPS redirects and required database TLS.
 
-Review the pending migration plan and backups before a release. Starting the email worker can send queued messages; enabling an integration requires its provider configuration. Consult the [release and recovery handoff](knowledge/RELEASE_AND_RECOVERY_HANDOFF.md) and [Railway configuration guide](knowledge/RAILWAY_CONFIGURATION_MIGRATION.md) for operating procedures and dated verification records. The presence of deployment files does not establish current hosted acceptance.
+Review the migration plan and backups before a release. Starting the email worker can send queued messages. Use Railway’s dashboard or supported infrastructure-as-code settings for active deployment configuration. The TOMLs preserve the intended commands for reference. Follow the [release and recovery handoff](knowledge/RELEASE_AND_RECOVERY_HANDOFF.md) and [Railway configuration guide](knowledge/RAILWAY_CONFIGURATION_MIGRATION.md) for the deployment procedure and acceptance checks.
 
 ## Documentation
 
@@ -292,7 +308,19 @@ Review the pending migration plan and backups before a release. Starting the ema
 | [Development and acceptance checklist](outputs/defense-review/SkillBridge_Continuous_Development.md) | Recorded development status, acceptance gates, and handoff context. |
 | [Agent instructions](AGENTS.md) | Repository conventions, task scope, and verification expectations. |
 
+The **System User Manual** and **Submission Coverage Checklist** are separate capstone deliverables. The manual covers each role, account activation, recovery, and troubleshooting. The checklist maps Section I requirements to features and verification evidence.
+
 Feature guides and trackers include dated decisions and verification receipts. Use current code and tests to resolve differences with older architecture notes, research proposals, or historical status reports. Research and evaluation artifacts do not by themselves establish production behavior or independently validated placement effectiveness.
+
+## Development team
+
+| Member | Project role |
+| --- | --- |
+| David Rey P. Bali-os | Project management and development |
+| Lemuel P. Brion | Systems analysis and documentation |
+| Azel M. Villanueva | System development and documentation |
+
+The project team is affiliated with Davao del Norte State College. [Capstone reference](refs/CAPSTONE_DEFENSE_REFERENCE.md) · [Project team organization](refs/CHAPTER2_AI_WRITING_BRIEF.md#project-team-organization)
 
 ## Development conventions
 
