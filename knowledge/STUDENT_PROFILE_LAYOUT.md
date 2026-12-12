@@ -1,5 +1,24 @@
 # Student profile layout
 
+## 12 December 2026 — Student Setup and My Profile map controls
+
+[StudentPinMap](../skillbridge-frontend/src/components/student/StudentPinMap.jsx)
+places **Use my current location** in the top-right corner of the map. Maps
+narrower than 24rem use a 44px GPS button with the same accessible name.
+The control sits outside Leaflet's click target. A location request starts
+only on activation, with progress and error feedback. Manual placement and
+dragging remain available. Setup requires a pin before Review.
+
+Both screens now [refresh the student record](../skillbridge-frontend/src/pages/student/studentProfileCache.js)
+after a successful save. This fixes an older cached profile hiding a newly
+confirmed setup pin when a student immediately opens My Profile. The original
+October notes below describe the earlier layout. The API and schema are unchanged.
+
+Chrome checks used the local build, real Leaflet and OpenStreetMap tiles,
+simulated location and test student responses. Desktop and mobile checks
+covered manual pinning, permission denial, the saved setup pin in My Profile,
+and an edited profile pin after reload. No live records were written.
+
 Subsequent behavior change: [F04 dynamic program profiles](DYNAMIC_PROGRAM_PROFILES.md)
 makes the enrolled program read-only and adds configured institute/program text.
 Its API and browser receipt supersedes the original course-editing behavior below;

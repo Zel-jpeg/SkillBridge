@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { loadLeaflet } from '../../utils/externalServices'
+import { LocateIcon } from '../Icons'
 import MapStatus from '../MapStatus'
 
 const DEFAULT_CENTER = { lat: 7.3072, lng: 125.6839, zoom: 14 }
@@ -146,25 +147,34 @@ export default function StudentPinMap({ center, pinned, onPin, viewKey }) {
     }, LOCATION_OPTIONS)
   }
 
+  const locating = Boolean(visibleLocation?.loading)
+  const locateLabel = locating ? 'Finding your location…' : 'Use my current location'
+
   return <>
-    <div className="mb-3">
-      <button type="button" onClick={locate} disabled={visibleLocation?.loading}
-        className="rounded-lg border border-green-600 px-3 py-2 text-sm font-medium text-green-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600 disabled:opacity-60 dark:text-green-300">
-        {visibleLocation?.loading ? 'Finding your location…' : 'Use my current location'}
+    <div className="@container relative isolate h-[300px] overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
+      {/* Keep the control outside Leaflet's event target so a tap never drops a pin. */}
+      <button type="button" onClick={locate} disabled={locating} aria-busy={locating} title={locateLabel}
+        className={`absolute z-10 inline-flex h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-full
+          border border-gray-200 bg-white text-sm font-semibold text-green-900 shadow-md @sm:px-4
+          motion-safe:transition-colors enabled:hover:bg-green-50 enabled:active:bg-green-100
+          focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700 disabled:cursor-wait
+          ${mapStatus === 'ready' ? 'top-3 right-3' : 'bottom-7 left-3'}`}>
+        {locating
+          ? <span aria-hidden="true" className="size-5 rounded-full border-2 border-green-200 border-t-green-700 motion-safe:animate-spin" />
+          : <span className="text-green-700"><LocateIcon /></span>}
+        <span className="sr-only @sm:not-sr-only">{locateLabel}</span>
       </button>
-      {visibleLocation?.message && <p role="status" className="mt-2 text-xs leading-5">{visibleLocation.message}</p>}
-    </div>
-    <div className="relative isolate h-[264px] overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
-      <div ref={container} className="absolute inset-0" />
+      <div ref={container} className="absolute inset-0 isolate" />
       <MapStatus status={mapStatus} onRetry={() => {
         setMapStatus('loading')
         setMapAttempt(value => value + 1)
       }} />
       {!pinned && mapStatus === 'ready' && (
-        <div className="pointer-events-none absolute bottom-2 left-1/2 z-1000 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/70 px-3 py-1.5 text-xs font-medium text-white">
+        <div className="pointer-events-none absolute bottom-7 left-3 z-10 rounded-full bg-black/70 px-3 py-1.5 text-xs font-medium text-white">
           Tap the map to place a pin
         </div>
       )}
     </div>
+    <p role="status" className="mt-2 text-xs leading-5 empty:hidden">{visibleLocation?.message}</p>
   </>
 }

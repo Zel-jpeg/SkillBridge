@@ -78,6 +78,22 @@ class Fixture:
         self.context.unroute_all(behavior='ignoreErrors'); self.context.close()
 
 
+def check_location_button(page):
+    locate = page.get_by_role('button', name='Use my current location', exact=True)
+    expect(locate).to_be_visible()
+    assert page.evaluate('window.__locationRequests.length') == 0
+    frame = page.evaluate('window.__map.el.getBoundingClientRect().toJSON()')
+    button = locate.bounding_box()
+    assert button['width'] >= 44 and button['height'] >= 44
+    assert 0 < button['y'] - frame['top'] <= 16
+    assert 0 < frame['right'] - button['x'] - button['width'] <= 16
+    if frame['width'] < 360:
+        assert button['width'] == button['height']
+    elif frame['width'] >= 400:
+        assert button['width'] > 150
+    return locate
+
+
 def save(fixture):
     before = len(fixture.writes)
     fixture.page.get_by_role('button', name='Save changes', exact=True).click()
@@ -157,7 +173,7 @@ with sync_playwright() as playwright:
         expect(page.get_by_text('Pinned · 7.33000, 125.70000', exact=True)).to_be_visible()
         assert page.evaluate('window.__markers.filter(marker=>!marker.removed).length') == 1
         assert save(fixture)['pinLat'] == 7.33
-        page.get_by_role('button', name='Use my current location').click()
+        check_location_button(page).click()
         page.evaluate("window.__locationRequests.at(-1).success({coords:{latitude:7.35,longitude:125.72,accuracy:25}})")
         expect(page.get_by_text('Pinned · 7.35000, 125.72000', exact=True)).to_be_visible()
         assert save(fixture)['pinLat'] == 7.35
@@ -209,11 +225,11 @@ with sync_playwright() as playwright:
             expect(page.get_by_label('Barangay', exact=True).nth(0)).to_have_value('New Visayas')
             page.get_by_role('button', name='Next').click()
             expect(page.get_by_text('Pin your location', exact=True)).to_be_visible()
-            assert page.evaluate('window.__locationRequests.length') == 0
             expect(page.get_by_role('button', name='Place a pin to continue')).to_be_disabled()
-            locate = page.get_by_role('button', name='Use my current location')
+            locate = check_location_button(page)
             locate.click()
             expect(page.get_by_role('button', name='Finding your location…')).to_be_disabled()
+            expect(page.get_by_role('button', name='Finding your location…')).to_have_attribute('aria-busy', 'true')
             page.evaluate("window.__locationRequests.at(-1).error({code:1})")
             expect(page.get_by_text('Location permission was denied.', exact=False)).to_be_visible()
             locate.click()
@@ -243,12 +259,17 @@ with sync_playwright() as playwright:
             page.wait_for_url('**/student/dashboard')
             assert len(fixture.writes) == 1
             assert (fixture.writes[0]['pinLat'], fixture.writes[0]['pinLng']) == (7.32, 125.69)
+            page.goto(BASE + '/student/profile', wait_until='networkidle')
+            expect(page.get_by_text('Pinned · 7.32000, 125.69000', exact=True)).to_be_visible()
+            assert len(fixture.writes) == 1
             fixture.close()
+        checks.append('The floating location control stays inside the map and the confirmed setup pin appears immediately in My Profile')
         checks.append('Four-step setup preserves both addresses, stay, travel range and pin on phone and desktop; permission denial, weak readings and late fixes allow manual placement')
 
         for width in [320, 375, 640, 768, 1024, 1440]:
             fixture = Fixture(browser, width)
             page = fixture.page
+            check_location_button(page)
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'{width}: page overflow'
             details = page.get_by_role('region', name='Personal details', exact=True).bounding_box()
             travel = page.get_by_role('region', name='Travel preference', exact=True).bounding_box()

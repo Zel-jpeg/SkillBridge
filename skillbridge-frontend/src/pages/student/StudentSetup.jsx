@@ -17,6 +17,7 @@ import { useNavigate } from 'react-router-dom'
 import AddressDropdowns from '../../components/AddressDropdowns'
 import api from '../../api/axios'
 import { useApi } from '../../hooks/useApi'
+import { cacheSavedProfile } from './studentProfileCache'
 import { requestErrorMessage } from '../../api/requestErrors'
 
 // ================================================================
@@ -162,7 +163,7 @@ export default function StudentSetup() {
   
     try {
       const res = await api.patch('/api/students/me/profile/', { ...formData, course: enrolledCourse })
-      localStorage.setItem('sb-user', JSON.stringify(res.data))
+      cacheSavedProfile(res.data)
       showToast('Profile setup completed successfully.')
       navigate('/student/dashboard')
     } catch (err) {

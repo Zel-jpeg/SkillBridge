@@ -16,7 +16,8 @@ import StudentPinMap from '../../components/student/StudentPinMap'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import StudentProfileForm from '../../components/student/StudentProfileForm'
 import StudentCycleNotice from '../../components/student/StudentCycleNotice'
-import { useApi, invalidateCache, updateCachedData, getCachedData } from '../../hooks/useApi'
+import { useApi } from '../../hooks/useApi'
+import { cacheSavedProfile } from './studentProfileCache'
 import api from '../../api/axios'
 import { validPin } from '../../utils/recommendationResults'
 import { requestErrorMessage } from '../../api/requestErrors'
@@ -180,14 +181,7 @@ export default function StudentProfile() {
         pinLng: pinnedLoc?.lng ?? null,
       })
 
-      // Update caches so the rest of the app sees fresh data instantly
-      localStorage.setItem('sb-user', JSON.stringify(res.data))
-      // Profile PATCH returns identity fields, while the dashboard GET also
-      // carries batch/attempt/placement state used by the confirmation step.
-      const current = getCachedData('/api/students/me/')
-      updateCachedData('/api/students/me/', current?.id === res.data.id ? { ...current, ...res.data } : res.data)
-      invalidateCache('/api/students/me/')
-      invalidateCache('/api/student/results/')
+      cacheSavedProfile(res.data)
 
       setSavedStay(draftStay)
       setSaved(true)
