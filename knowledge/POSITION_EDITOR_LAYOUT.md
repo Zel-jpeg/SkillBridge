@@ -5,8 +5,13 @@ with one continuous skill list that adapts to a changing category catalog.
 
 ## Behavior and scope
 
-- Three sections group position details, skill requirements and optional tags.
-  Title and capacity share a desktop row and stack on phones.
+- Sections group position details, program eligibility, skill requirements and
+  optional tags. Title and capacity share a desktop row and stack on phones.
+- **Configure program eligibility** opens the picker and moves focus to search.
+  Each program has a full-row checkbox target and a visible selected state.
+  Selected programs stay visible while the list is filtered. Removing one from
+  the selection returns focus to search. An empty selection still closes the
+  opening to new placements when saved.
 - Each category has one native level selector: Not required, Beginner 25%,
   Competent 50%, Proficient 75%, Expert 90%, or a custom percentage from 0–100.
   Existing fractional custom values are preserved.
@@ -49,6 +54,11 @@ and tag-error recovery, duplicate submission, category-query retry and keyboard
 focus. Responsive geometry is checked at desktop, tablet, 320/390px phone and
 short-landscape sizes in light/dark themes. Desktop and phone screenshots were
 visually reviewed. Artifacts are under ignored `work/position-dialog/`.
+
+The 3 December program eligibility refinement passed the same browser suite.
+Chrome checked the configuration button, keyboard and full-row selection,
+search retention, removal focus and saved program IDs at 320, 390 and 1440 px
+using synthetic API responses.
 
 The existing catalog-validation browser regression also passes. Its position
 dialog locator now uses the accessible dialog name, and the confirmation-error

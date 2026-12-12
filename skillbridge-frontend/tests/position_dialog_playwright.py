@@ -1,10 +1,11 @@
-"""Legacy position editing regression; scoped creation uses opportunity_scope_playwright."""
+"""Position editing and program picker checks with a synthetic API."""
 import copy
 import json
 import os
+import re
 import time
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -52,6 +53,13 @@ class Fixture:
         if path == '/api/management/organization-options/':
             return route.fulfill(json={'institutes': [{'id': 1, 'name': 'Institute of Computing', 'code': 'IC', 'is_active': True}],
                 'programs': [{'id': 1, 'institute_id': 1, 'name': 'Information Technology', 'code': 'BSIT', 'is_active': True}]})
+        if path == '/api/management/programs/':
+            term = parse_qs(parsed.query).get('search', [''])[0].lower()
+            programs = [dict(id=id_, code=code, name=name, institute_id=1, institute_code='IC', institute_name='Institute of Computing')
+                        for id_, code, name in [(1, 'BSIT', 'Bachelor of Science in Information Technology'),
+                                                (2, 'BSIS', 'Bachelor of Science in Information Systems')]]
+            rows = [program for program in programs if term in ' '.join(str(value) for value in program.values()).lower()]
+            return route.fulfill(json=dict(count=len(rows), page=1, page_size=8, results=rows))
         if path == '/api/categories/':
             if self.fail_categories:
                 return route.fulfill(status=503, json={'error': 'Synthetic category outage'})
@@ -123,6 +131,47 @@ checks = []
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(channel='chrome', headless=True)
     try:
+        for width, dark in [(1440, False), (390, True), (320, False)]:
+            f = Fixture(browser, {'width': width, 'height': 850})
+            dialog = f.open()
+            f.page.evaluate('(dark) => document.documentElement.classList.toggle("dark", dark)', dark)
+            section = dialog.get_by_role('region', name='Program eligibility', exact=True)
+            configure = section.get_by_role('button', name='Configure program eligibility')
+            configure.scroll_into_view_if_needed()
+            section.screenshot(path=str(ARTIFACTS / f'program-eligibility-shared-{width}.png'))
+            configure.click()
+            search = section.get_by_role('searchbox', name='Find an eligible program')
+            expect(search).to_be_focused()
+            expect(section.get_by_text('Saving with no selected programs', exact=False)).to_be_visible()
+            first = section.get_by_role('checkbox', name=re.compile('Information Technology$'))
+            first.focus()
+            first.press('Space')
+            expect(first).to_be_checked()
+            search.fill('systems')
+            second = section.get_by_role('checkbox', name=re.compile('Information Systems$'))
+            second.locator('..').get_by_text('Bachelor of Science in Information Systems', exact=True).click()
+            expect(second).to_be_checked()
+            expect(section.get_by_role('status')).to_contain_text('2 selected')
+            search.press('Enter')
+            assert not f.writes
+            search.fill('no program matches this')
+            expect(section.get_by_text('No active programs match this search.')).to_be_visible()
+            expect(section.get_by_role('status')).to_contain_text('2 selected')
+            search.fill('')
+            expect(first).to_be_checked()
+            expect(second).to_be_checked()
+            section.get_by_role('button', name=re.compile('^Remove IC .*Information Systems$')).click()
+            expect(search).to_be_focused()
+            expect(second).not_to_be_checked()
+            expect(section.get_by_role('status')).to_contain_text('1 selected')
+            assert_layout(dialog)
+            section.screenshot(path=str(ARTIFACTS / f'program-eligibility-picker-{width}.png'))
+            dialog.get_by_role('button', name='Save Changes', exact=True).click()
+            expect(dialog).to_have_count(0)
+            assert f.writes[-1][2]['eligible_program_ids'] == [1]
+            f.close()
+        checks.append('Program eligibility configuration, keyboard and full-row selection, search retention, removal focus and saved scope pass at 320, 390 and 1440 px')
+
         f = Fixture(browser)
         f.company['positions'][0]['requirements'] = {}
         f.company['positions'][0]['tags'] = []

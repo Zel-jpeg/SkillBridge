@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import api from '../../api/axios'
 import DataSection from '../DataSection'
 import DialogShell from '../DialogShell'
-import { RefreshIcon, SearchIcon } from '../Icons'
+import { ChevronRightIcon, RefreshIcon, SearchIcon } from '../Icons'
 import { useApi } from '../../hooks/useApi'
 import FrameworkSelect from '../assessment/FrameworkSelect'
 import PositionPrograms from './PositionPrograms'
@@ -78,6 +78,7 @@ function PositionForm({ mode = 'add', initialData = null, categories = [], onClo
   const suggestionRequest = useRef(null)
   const listRef = useRef(null)
   const searchRef = useRef(null)
+  const programSearchRef = useRef(null)
   const errorRef = useRef(null)
   const [title, setTitle] = useState(initialData?.title || '')
   const [description, setDescription] = useState(initialData?.description || '')
@@ -99,10 +100,10 @@ function PositionForm({ mode = 'add', initialData = null, categories = [], onClo
   const [search, setSearch] = useState('')
   const [selectedOnly, setSelectedOnly] = useState(false)
   useEffect(() => () => suggestionRequest.current?.abort(), [title, description, reqs, frameworkId, scoped])
-  const original = useRef(JSON.stringify({ title, description, slots, tags, programId, selectedFrameworkId, reqs, programs }))
+  const original = useRef(JSON.stringify({ title, description, slots, tags, scoped, programId, selectedFrameworkId, reqs, programs }))
   useEffect(() => {
-    onDirtyChange(JSON.stringify({ title, description, slots, tags, programId, selectedFrameworkId, reqs, programs }) !== original.current)
-  }, [title, description, slots, tags, programId, selectedFrameworkId, reqs, programs, onDirtyChange])
+    onDirtyChange(JSON.stringify({ title, description, slots, tags, scoped, programId, selectedFrameworkId, reqs, programs }) !== original.current)
+  }, [title, description, slots, tags, scoped, programId, selectedFrameworkId, reqs, programs, onDirtyChange])
 
   const catalogUrl = !requirementsReadOnly && scoped && frameworkId ? `/api/management/programs/${programId}/frameworks/${frameworkId}/authoring/` : null
   const { data: catalog } = useApi(catalogUrl)
@@ -236,11 +237,19 @@ function PositionForm({ mode = 'add', initialData = null, categories = [], onClo
           <SectionHeading number="2" id={`${id}-programs`}>Program eligibility</SectionHeading>
           {fixedProgram ? <p className="position-editor-help">{initialData?.shared_institute
             ? `Shared ${initialData.shared_institute.code} opening. Changes apply in its other program views.`
-            : programs.length > 1 ? `Shared opening: ${programs.map(row => row.name).join(', ')}` : `${fixedProgram.institute_code} · ${fixedProgram.name}`}</p> : scoped ? <PositionPrograms programs={programs} onToggle={toggleProgram} /> : <>
-            <p className="position-editor-help">This shared IC opening serves batches without a single program assignment.</p>
-            <button type="button" className="position-editor-cancel" onClick={() => { setScoped(true); selectFramework(null, null) }}>Configure program eligibility</button>
-            <p className="position-editor-help">Configuring program eligibility replaces the shared requirement list when you save.</p>
-          </>}
+            : programs.length > 1 ? `Shared opening: ${programs.map(row => row.name).join(', ')}` : `${fixedProgram.institute_code} · ${fixedProgram.name}`}</p>
+            : scoped ? <PositionPrograms programs={programs} onToggle={toggleProgram} searchRef={programSearchRef} />
+              : <div className="position-program-summary">
+                <div>
+                  <p className="position-program-name">Shared IC opening</p>
+                  <p className="position-editor-help">Available to batches without a program assignment. Saving program eligibility replaces the shared skill requirements.</p>
+                </div>
+                <button type="button" className="position-program-configure" onClick={() => {
+                  setScoped(true)
+                  selectFramework(null, null)
+                  requestAnimationFrame(() => programSearchRef.current?.focus())
+                }}>Configure program eligibility<span aria-hidden="true"><ChevronRightIcon size={16} /></span></button>
+              </div>}
         </section>
 
         <section className="position-editor-section" aria-labelledby={`${id}-skills`}>
