@@ -60,7 +60,7 @@ export default function AssessmentAuthoringDialog({ assessment, onClose, role = 
           <Pagination total={editor.visibleQuestions.length} page={visiblePage} onPage={setPage} />
           {!locked && <div className="flex flex-wrap gap-2">{[['mcq', 'Multiple Choice'], ['truefalse', 'True / False'], ['identification', 'Identification']].map(([type, label]) => <button key={type} className={button} disabled={editor.saving} onClick={() => { editor.addQuestion(type); setPage(Math.ceil((editor.visibleQuestions.length + 1) / 10)) }}>Add {label}</button>)}<button className={button} disabled={editor.saving} onClick={() => setImporting(value => !value)}>Import questions</button></div>}
         </>}
-        {importing && !locked && <QuestionImportPanel categories={editor.categories} scoped={Boolean(current.framework_id)}
+        {importing && !locked && <QuestionImportPanel categories={editor.categories} framework={editor.framework} scoped={Boolean(current.framework_id)}
           onStage={rows => { editor.importQuestions(rows); setImporting(false) }} onCancel={() => setImporting(false)} />}
       </section>
     </div>

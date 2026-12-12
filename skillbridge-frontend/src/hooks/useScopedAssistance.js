@@ -1,15 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import api from '../api/axios'
 import { requestErrorMessage } from '../api/requestErrors'
 
 /** Suggestions never mutate form content; obsolete input/context responses stay hidden. */
-export function useScopedAssistance(url, input, definitionDigest) {
+export function useScopedAssistance(url, input, definitionDigest, automatic = false) {
   const key = JSON.stringify([url, input, definitionDigest])
   const [result, setResult] = useState(null)
   const generation = useRef(0)
   const controller = useRef(null)
+  const timer = useRef(null)
   useEffect(() => () => { generation.current++; controller.current?.abort() }, [key])
   async function run() {
+    clearTimeout(timer.current)
     controller.current?.abort()
     const active = new AbortController()
     controller.current = active
@@ -28,6 +30,13 @@ export function useScopedAssistance(url, input, definitionDigest) {
       }
     }
   }
+  const runAutomatically = useEffectEvent(run)
+  useEffect(() => {
+    if (!automatic) return
+    const pending = setTimeout(() => runAutomatically(), 500)
+    timer.current = pending
+    return () => clearTimeout(pending)
+  }, [key, automatic])
   const current = result?.key === key ? result : null
   return { run, loading: current?.phase === 'loading', data: current?.data, error: current?.error }
 }

@@ -37,10 +37,13 @@ The source of truth is [combined competency](../skillbridge-backend/api/combined
 - Combined summaries describe combined results; individual summaries explicitly
   describe one assessment. Stopped/flagged attempts retain recorded scores and
   integrity notices but receive no positive interpretation.
-- Guidance identifies every assessed category below 80%, following the previous
-  insight threshold. This is a presentation convention, not a new grading band
-  or placement rule. If all categories score at least 80%, every category receives
-  continued-development guidance. Tags are not independently assessed skills.
+- On the student's individual result page, guidance includes every assessed
+  category below 90%, with the lowest score first. Scores below 60% are marked
+  **Priority practice**, and scores from 80% to below 90% receive **Stretch
+  practice** within the focus card. The section is hidden when no assessed
+  category falls below 90%. The cutoff applies to presentation. A category at 100%
+  receives a perfect-score message scoped to the assessment. Tags are
+  examples of related topics.
 - Neutral bordered sections use 14px body text, 24px line height and 16px headings.
   Guidance stacks on mobile and uses two columns at wider widths. Names wrap and
   tied leaders have no display limit. Staff tab keyboard focus remains available.
@@ -58,6 +61,12 @@ the local skill/plugin locations. Design follows the collection-UI reference
 and current SkillBridge components.
 
 ## Student individual-result cards (27 October 2026)
+
+3 December follow-up: the mocked Chrome regression verified the exact 90%
+cutoff, mixed scores, perfect scores, assessed zero and unassessed results.
+It also checked keyboard access to stretch practice at 320, 375, 768 and 1440 px.
+Frontend lint, production build and 23 assessment summary and advice unit tests
+passed.
 
 Release verification on 27 October: frontend lint/build, all 201 frontend Node
 tests, two database-free taxonomy checks and 47 synthetic browser configurations
@@ -185,9 +194,10 @@ Legacy API fields remain for compatibility and NLP diagnostics.
 
 Student individual/combined results and instructor/admin student details now use
 the display-only [development advice helper](../skillbridge-frontend/src/utils/developmentAdvice.js).
-The existing summary still selects every assessed category below 80%, or every
-assessed category when all scores are at least 80%. No category is dropped by the
-legacy backend's two-suggestion limit.
+Combined results and staff summaries use the default guidance selection of all
+assessed categories below 80%, or every assessed category when all are at least
+80%. The student’s individual result page uses its 90% cutoff. Neither view
+caps the number of relevant categories.
 
 - All 35 built-in categories in the existing
   [suggestion taxonomy](../skillbridge-backend/api/skill_taxonomy.py) receive

@@ -11,7 +11,7 @@ export function categoryPercentage(value) {
   return number == null ? 'Not available' : `${number}%`
 }
 
-export function assessmentSummary(scores = [], { scope = 'combined', audience = 'staff', locked = false } = {}) {
+export function assessmentSummary(scores = [], { scope = 'combined', audience = 'staff', locked = false, developmentFocusBelow } = {}) {
   if (locked) return { highestLabel: 'Results locked', highestNames: '', summary: 'Combined assessment results are locked until current evidence is finalized.', suggestions: [], leaders: [] }
   const rows = (Array.isArray(scores) ? scores : []).map(row => ({
     category: row.category || (row.category_id != null ? `Category ${row.category_id}` : 'Unnamed category'),
@@ -34,10 +34,10 @@ export function assessmentSummary(scores = [], { scope = 'combined', audience = 
   if (others.length) summary += ` Other assessed scores: ${others.map(row => `${row.category}: ${categoryPercentage(row.percentage)}`).join('; ')}.`
   const missing = rows.filter(row => row.percentage == null)
   if (missing.length) summary += ` No assessed score available: ${missing.map(row => row.category).join(' · ')}.`
-  const focus = assessed.filter(row => row.percentage < 80)
-  const suggestions = (focus.length ? focus : assessed).map(row => ({
+  const focus = assessed.filter(row => row.percentage < (developmentFocusBelow ?? 80))
+  const suggestions = (developmentFocusBelow != null || focus.length ? focus : assessed).map(row => ({
     ...row,
-    message: focus.length
+    message: row.percentage < 80
       ? `Continue guided practice and practical activities in ${row.category.toLowerCase()}.`
       : `Continue developing ${row.category.toLowerCase()} through more complex practical projects and peer collaboration.`,
   }))

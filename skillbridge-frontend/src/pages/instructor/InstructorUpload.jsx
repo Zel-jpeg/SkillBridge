@@ -346,7 +346,7 @@ export default function InstructorUpload({ role = 'instructor' }) {
 
           {/* ── UPLOAD PANEL ── */}
           {questionMode === 'upload' && (
-            <QuestionImportPanel key={`${selectedBatchId}:${programId}:${frameworkId}`} categories={categories} scoped={!usesSharedCategories}
+            <QuestionImportPanel key={`${selectedBatchId}:${programId}:${frameworkId}`} categories={categories} framework={scopedFramework} scoped={!usesSharedCategories}
               onStage={importUploadedQuestions} onCancel={() => setQuestionMode('manual')} />
           )}
 
@@ -479,13 +479,20 @@ export default function InstructorUpload({ role = 'instructor' }) {
                         <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-2 uppercase tracking-wide">Correct answer</label>
                         <div className="flex gap-3">
                           {['True', 'False'].map((label, idx) => (
-                            <button key={label}
+                            <button key={label} type="button"
+                              aria-pressed={q.correct === idx}
                               onClick={() => setCorrect(q.id, idx)}
                               className={`flex-1 py-3 rounded-xl border text-sm font-semibold transition-all ${q.correct === idx
                                 ? 'bg-green-600 border-green-600 text-white shadow-sm'
                                 : 'border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-green-400 hover:text-green-600 dark:hover:text-green-400'}`}>
-                              {q.correct === idx && <CheckIcon />}{' '}
-                              {label}
+                              <span className="relative inline-block">
+                                {q.correct === idx && (
+                                  <span aria-hidden="true" className="absolute right-full top-1/2 mr-1.5 -translate-y-1/2">
+                                    <CheckIcon />
+                                  </span>
+                                )}
+                                {label}
+                              </span>
                             </button>
                           ))}
                         </div>
@@ -534,7 +541,7 @@ export default function InstructorUpload({ role = 'instructor' }) {
                         )}
                         {errors[`q_${q.id}_categoryId`] && <p className="text-xs text-red-500 mt-1">{errors[`q_${q.id}_categoryId`]}</p>}
                         {scoped && q.categoryId && <p className="mt-2 text-xs leading-5 text-gray-500">{categories.find(category => category.id === q.categoryId)?.description}</p>}
-                        {scopedFramework && <ScopedQuestionSuggestion framework={scopedFramework} text={q.text} onAccept={category => updateQuestion(q.id, 'categoryId', category.id)} />}
+                        {scopedFramework && categories.length > 0 && <ScopedQuestionSuggestion framework={scopedFramework} text={q.text} categoryId={q.categoryId} onAccept={category => updateQuestion(q.id, 'categoryId', category.id)} />}
                       </div>
                       {questions.length > 1 && (
                         <button onClick={() => removeQuestion(q.id)} className="text-xs font-medium text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950 px-3 py-2 rounded-xl transition-colors shrink-0">Remove</button>

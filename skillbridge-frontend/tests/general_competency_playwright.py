@@ -15,13 +15,22 @@ def run(browser):
         page.goto(BASE + f'/student/assessments/{scenario["assessment_id"]}/results', wait_until='networkidle')
         expect(page.get_by_role('heading', name='Category scores', exact=True)).to_be_visible()
         insights = page.get_by_role('region', name='Individual assessment interpretation')
-        for name in scenario['categories']:
-            expect(insights.get_by_role('heading', name=name, exact=True)).to_be_visible()
-        expect(insights).to_contain_text('Choose one related activity from your course materials')
+        if scenario['percentage'] >= 90:
+            for name in scenario['categories']:
+                expect(insights.locator('.sa-strength-names')).to_contain_text(name)
+            expect(insights.get_by_role('heading', name='Suggested development focus')).to_have_count(0)
+        else:
+            for name in scenario['categories']:
+                expect(insights.get_by_role('heading', name=name, exact=True)).to_be_visible()
+            expect(insights).to_contain_text('Choose one related activity from your course materials')
         expect(insights).not_to_contain_text('small program')
         expect(insights).not_to_contain_text('Backend and data-oriented')
-        if scenario['percentage']:
+        if scenario['percentage'] == 100:
+            expect(insights).to_contain_text('Perfect category scores')
+        elif scenario['percentage'] >= 80:
             expect(insights).to_contain_text('Strongest areas · tied')
+        elif scenario['percentage'] > 0:
+            expect(insights).to_contain_text('Highest-scoring areas · tied')
         else:
             expect(insights).to_contain_text('No assessed category scored above zero')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')

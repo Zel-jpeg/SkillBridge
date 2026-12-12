@@ -21,6 +21,7 @@ RESULT['competency_profile']=PROFILE
 QUESTIONS=[{'id':i,'question_text':'Enter the requested term.' if i==2 else f'Synthetic review question {i}: choose an option for this recorded assessment.','question_type':'identification' if i==2 else 'true_false' if i==3 else 'multiple_choice','category':'Student-defined category','choices':[] if i==2 else [{'id':i*100+1,'text':f'Selected option {i}'},{'id':i*100+2,'text':f'Other option {i}'}]} for i in range(1,11)]
 ANSWERS={str(i):{'selected_choice_id':None if i==2 else i*100+1,'text_answer':'Synthetic typed response' if i==2 else '', 'submitted_answer_correct':i not in [2,9,10]} for i in range(1,11)}
 REVIEW_URL='/api/student/results/review/?assessment_id=1'
+RESULT_URL='/api/student/results/?assessment_id=1'
 checks=[]
 with sync_playwright() as p:
     browser=p.chromium.launch(channel='chrome',headless=True)
@@ -33,7 +34,8 @@ with sync_playwright() as p:
             def intercept(route):
                 parsed=urlparse(route.request.url)
                 if parsed.path.startswith('/api/'):
-                    assert route.request.method=='GET','Read-only result page must not write data'
+                    if parsed.path=='/api/realtime/session/':return route.fulfill(status=503,json={})
+                    assert route.request.method=='GET',f'Unexpected write on result page: {route.request.method} {parsed.path}'
                     requests.append(parsed.path)
                     if parsed.path in ['/api/students/me/','/api/auth/me/']:return route.fulfill(json=USER)
                     if parsed.path=='/api/assessments/':return route.fulfill(json={'assessments':[result['assessment']],'completed_required_count':1,'total_required_count':1,'remaining_required_count':0,'all_required_completed':True})
@@ -76,8 +78,11 @@ with sync_playwright() as p:
             insights=page.get_by_role('region',name='Individual assessment interpretation',exact=True)
             expect(insights.locator('.sa-strength-names')).to_have_text('Web Development')
             expect(insights.locator('.sa-strength-score strong')).to_have_text('100%')
+            expect(insights.get_by_text('Great work! You scored 100% in Web Development on this assessment.')).to_be_visible()
             expect(insights.locator('.sa-focus-list h4')).to_have_text(['Networking','Programming','Database Management'])
             focus=insights.locator('.sa-focus-list > li')
+            expect(focus.nth(0)).to_contain_text('Priority practice')
+            expect(focus.nth(2)).to_contain_text('Practice activity')
             expect(focus.nth(0)).to_contain_text('Choose one related activity from your course materials')
             expect(focus.nth(0).get_by_role('list',name='Suggested review topics',exact=True).get_by_role('listitem')).to_have_text(['Routing','Connectivity'])
             expect(focus.nth(1)).to_contain_text('Choose one related activity from your course materials')
@@ -94,9 +99,9 @@ with sync_playwright() as p:
             expect(steps).to_contain_text('Start with a worked example')
             expect(steps).to_contain_text('Discuss your result')
             steps.locator('summary').click();expect(steps.locator('ol')).not_to_be_visible()
-            insights.locator('.sa-guidance-details > summary').click()
-            expect(insights.get_by_role('heading',name='Assessment summary',exact=True)).to_be_visible()
-            insights.locator('.sa-guidance-details > summary').click()
+            expect(insights.get_by_text('How this guidance works', exact=True)).to_have_count(0)
+            challenge=insights.get_by_text('Try a challenge (optional)',exact=True)
+            expect(challenge).to_have_count(0)
             actions=summary.locator('.sa-summary-actions')
             bounds=actions.bounding_box();buttons=actions.get_by_role('button').all()
             left,right=[button.bounding_box() for button in buttons]
@@ -123,6 +128,40 @@ with sync_playwright() as p:
             submitted.screenshot(path=str(OUT/f'answers-{width}-{dark}.png'))
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),'Page overflow'
             for card in [summary,insights,submitted]:assert card.evaluate('el=>el.scrollWidth<=el.clientWidth'),'Card overflow'
+            if width in (320, 1440):
+                def show_scores(scores):
+                    result['skill_scores'] = scores
+                    page.evaluate('(url) => window.dispatchEvent(new CustomEvent("sse:data_changed", {detail:{urls:[url]}}))', RESULT_URL)
+
+                show_scores([{'category':'Networking','raw_score':4,'max_score':4,'percentage':100}])
+                expect(insights.get_by_text('Great work! You scored 100% in Networking on this assessment.')).to_be_visible()
+                expect(insights.get_by_role('heading',name='Suggested development focus')).to_have_count(0)
+                expect(challenge).to_have_count(0)
+                insights.screenshot(path=str(OUT/f'perfect-insights-{width}.png'))
+                show_scores([{'category':'Networking','raw_score':9,'max_score':10,'percentage':90}])
+                expect(insights.locator('.sa-strength-score strong')).to_have_text('90%')
+                expect(insights.locator('.sa-focus-list')).to_have_count(0)
+                expect(challenge).to_have_count(0)
+                show_scores([{'category':'Networking','raw_score':4,'max_score':5,'percentage':80}])
+                expect(insights.locator('.sa-strength-score strong')).to_have_text('80%')
+                expect(insights.get_by_text('Stretch practice',exact=True)).to_be_visible()
+                steps=insights.locator('.sa-focus-steps summary')
+                steps.focus();page.keyboard.press('Enter')
+                expect(insights.get_by_text('Extend the activity with a new requirement',exact=False)).to_be_visible()
+                expect(challenge).to_have_count(0)
+                show_scores([{'category':'Networking','percentage':90}, {'category':'Database','percentage':89.99},
+                             {'category':'Programming','percentage':55}, {'category':'Unassessed','percentage':None}])
+                expect(insights.locator('.sa-focus-list h4')).to_have_text(['Programming', 'Database'])
+                show_scores([{'category':'Networking','raw_score':0,'max_score':4,'percentage':0},
+                             {'category':'Not assessed','raw_score':0,'max_score':0,'percentage':0}])
+                expect(insights.get_by_text('No assessed category scored above zero',exact=True)).to_be_visible()
+                expect(insights.locator('.sa-focus-list h4')).to_have_text(['Networking'])
+                expect(challenge).to_have_count(0)
+                show_scores([])
+                expect(insights.get_by_text('No assessed category scores',exact=True)).to_be_visible()
+                expect(insights.locator('.sa-focus-list')).to_have_count(0)
+                show_scores(copy.deepcopy(SCORES))
+                expect(insights.locator('.sa-focus-list h4')).to_have_count(3)
             if width==375:
                 review['answers'].pop('10')
                 page.evaluate('(url)=>window.dispatchEvent(new CustomEvent("sse:data_changed",{detail:{urls:[url]}}))',REVIEW_URL)

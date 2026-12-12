@@ -21,7 +21,7 @@ const ChevronIcon = ({ open }) => (
     <path d="M6 9l6 6 6-6"/>
   </svg>
 )
-export default function EditableQuestionCard({ q, index, previewText = q.question_text, categories, framework, onUpdate, onChangeType, onUpdateChoice, onSetCorrect, onRemove, autoSuggest = true, categoryActions }) {
+export default function EditableQuestionCard({ q, index, previewText = q.question_text, categories, framework, onUpdate, onChangeType, onUpdateChoice, onSetCorrect, onRemove, autoSuggestShared = true, categoryActions }) {
   const typeMeta = TYPE_META[q.question_type] || TYPE_META.mcq
 
   const preview = previewText
@@ -31,7 +31,7 @@ export default function EditableQuestionCard({ q, index, previewText = q.questio
   const [suggestedCategory, setSuggestedCategory] = useState(null)
 
   useEffect(() => {
-    if (!autoSuggest || framework || !q.question_text || q.question_text.trim() === '') {
+    if (!autoSuggestShared || framework || !q.question_text || q.question_text.trim() === '') {
       setSuggestedCategory(null)
       return
     }
@@ -53,7 +53,7 @@ export default function EditableQuestionCard({ q, index, previewText = q.questio
       }
     }, 1000)
     return () => clearTimeout(timer)
-  }, [q.question_text, q.category?.name, framework, autoSuggest])
+  }, [q.question_text, q.category?.name, framework, autoSuggestShared])
 
   return (
     <div
@@ -265,7 +265,7 @@ export default function EditableQuestionCard({ q, index, previewText = q.questio
                   ))}
                 </div>
                 {framework && q.category && <p className="text-xs leading-5 text-gray-500">{categories.find(category => category.id === q.category.id)?.description}</p>}
-                {framework && <ScopedQuestionSuggestion framework={framework} text={q.question_text} onAccept={category => onUpdate(q._tempId, { category: { id: category.id, name: category.name } })} />}
+                {framework && <ScopedQuestionSuggestion framework={framework} text={q.question_text} categoryId={q.category?.id} onAccept={category => onUpdate(q._tempId, { category: { id: category.id, name: category.name } })} />}
                 {!framework && suggestedCategory && (
                   <div className="mt-1 flex items-center gap-2">
                     <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">Suggested:</span>

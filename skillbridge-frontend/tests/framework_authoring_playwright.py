@@ -78,14 +78,22 @@ def run(browser):
     expect(skill_set.get_by_role('option', name='Reviewed definitions 1 · Version 1 · Earlier')).to_have_count(1)
     skill_set.select_option(str(version['id']))
     question = page.get_by_placeholder('Type the question here…', exact=True)
-    question.fill('Explain booking records for arrival reservations.')
+    question.fill('Which SQL query joins tables by primary key?')
+    expect(page.get_by_text('No clear suggestion available.', exact=False)).to_be_visible()
+    with page.expect_response(lambda response: response.request.method == 'POST' and
+                              f'/frameworks/{version["id"]}/assist/category/' in response.url):
+        question.fill('Explain booking records for arrival reservations.')
     page.get_by_placeholder('Choice A', exact=True).fill('Reviewed record')
     page.get_by_placeholder('Choice B', exact=True).fill('Other')
-    page.get_by_role('button', name='Suggest from this framework', exact=True).click()
     expect(page.get_by_role('button', name='Use Records knowledge', exact=True)).to_be_visible()
+    expect(page.get_by_role('button', name='Records knowledge', exact=True)).to_have_attribute('aria-pressed', 'false')
     page.get_by_role('button', name='Use Records knowledge', exact=True).click()
+    expect(page.get_by_role('button', name='Records knowledge', exact=True)).to_have_attribute('aria-pressed', 'true')
+    expect(page.get_by_role('button', name='Use Records knowledge', exact=True)).to_have_count(0)
     # Choosing another version clears only category assignments, then permits review.
-    page.get_by_role('combobox', name='Program skill set', exact=True).select_option(str(other['id']))
+    with page.expect_response(lambda response: response.request.method == 'POST' and
+                              f'/frameworks/{other["id"]}/assist/category/' in response.url):
+        page.get_by_role('combobox', name='Program skill set', exact=True).select_option(str(other['id']))
     expect(question).to_have_value('Explain booking records for arrival reservations.')
     expect(page.get_by_placeholder('Choice A', exact=True)).to_have_value('Reviewed record')
     page.get_by_role('combobox', name='Program skill set', exact=True).select_option(str(version['id']))
@@ -107,7 +115,7 @@ def run(browser):
     questions = call(context, f'/api/instructor/assessments/{assessment["id"]}/questions/', role='instructor')['questions']
     assert questions[0]['category']['id'] == category['id']
     assert not legacy_requests, legacy_requests
-    checks.append('instructor creates scoped draft with real saved-category suggestions; changing versions preserves question/keys, clears assignments and never calls global category endpoints')
+    checks.append('instructor gets real saved-category suggestions while typing and explicitly accepts the match; switching versions preserves question/keys and uses the new version without global requests')
     checks.append('stale framework digest rejects first save, preserves all draft content and succeeds after explicit definition refresh')
 
     page.goto(BASE + f'/instructor/assessment/create?batch_id={batch["id"]}', wait_until='networkidle')
@@ -164,20 +172,22 @@ def run(browser):
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
     page.screenshot(path=str(OUT / 'authoring-phone-editor.png'), animations='disabled')
     dialog.get_by_role('button', name='Import questions', exact=True).click()
-    payload = 'QUESTION: A synthetic imported fact is true.\nTYPE: truefalse\nCORRECT: True\nCATEGORY: Unknown imported category\n'
+    payload = 'QUESTION: Booking records capture arrival reservations.\nTYPE: truefalse\nCORRECT: True\nCATEGORY: Unknown imported category\n'
     dialog.get_by_label('Question import file', exact=True).set_input_files({'name': 'synthetic-native.txt', 'mimeType': 'text/plain', 'buffer': payload.encode()})
+    dialog.get_by_role('button', name='Review questions', exact=True).click()
+    expect(dialog.get_by_role('button', name='Use Records knowledge', exact=True)).to_be_visible()
+    dialog.get_by_role('button', name='Use Records knowledge', exact=True).click()
     dialog.get_by_role('button', name='Add 1 question to draft', exact=True).click()
     assert len(call(context, f'/api/instructor/assessments/{assessment["id"]}/questions/')['questions']) == 1
     imported = dialog.get_by_role('button', name=re.compile('Question 2:'))
     expect(imported).to_be_visible()
-    # New questions are expanded; select this framework's authorized category.
-    dialog.get_by_role('button', name='Records knowledge', exact=True).click()
+    expect(dialog.get_by_role('button', name='Records knowledge', exact=True)).to_have_attribute('aria-pressed', 'true')
     dialog.get_by_role('button', name='Review & save authoring', exact=True).click()
     page.get_by_role('dialog', name='Save assessment authoring?', exact=True).get_by_role('button', name='Save changes', exact=True).click()
     expect(dialog).to_have_count(0)
     saved = call(context, f'/api/instructor/assessments/{assessment["id"]}/questions/')['questions']
     assert len(saved) == 2 and saved[1]['category']['id'] == category['id'] and saved[1]['question_type'] == 'truefalse'
-    checks.append('phone dark admin imports native true/false into local draft, explicitly maps unknown category and atomically saves authorized IDs')
+    checks.append('phone dark admin accepts a scoped suggestion in native import preview and atomically saves the authorized category ID')
     page.screenshot(path=str(OUT / 'authoring-phone-dark.png'), animations='disabled')
     page.goto(BASE + '/admin/assessment/create', wait_until='networkidle')
     page.get_by_placeholder('e.g. OJT Skills Assessment 2026–2027').fill('Recover scoped draft')

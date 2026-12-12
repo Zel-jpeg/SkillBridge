@@ -79,7 +79,7 @@ function QuestionImportGuide({ initialFormat, onClose, restoreFocusRef }) {
   </DialogShell>
 }
 
-export default function QuestionImportPanel({ categories, scoped = false, onStage, onCancel }) {
+export default function QuestionImportPanel({ categories, framework, scoped = false, onStage, onCancel }) {
   const [format, setFormat] = useState('aiken')
   const [guideOpen, setGuideOpen] = useState(false)
   const [filename, setFilename] = useState('')
@@ -306,7 +306,7 @@ export default function QuestionImportPanel({ categories, scoped = false, onStag
             </label>
             <div className="min-w-0">
               <EditableQuestionCard q={question} index={questionNumber - 1}
-                categories={categories} autoSuggest={false}
+                categories={categories} framework={framework} autoSuggestShared={false}
                 onUpdate={(_, changes) => {
                   if ('_expanded' in changes) setExpandedRow(changes._expanded ? row.rowNum : null)
                   if ('question_text' in changes) updateRow(row.rowNum, { question: changes.question_text })

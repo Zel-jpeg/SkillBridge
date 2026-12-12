@@ -24,9 +24,11 @@ new program recommendations are complete.
   its shared skills. Selecting a program opens only the chosen program skill set.
 - Categories come only from that saved version. Manage names/descriptions/tags
   in the program catalog. Review category definitions before assigning questions.
-  Optional saved-definition suggestions use [F06](SCOPED_COMPETENCY_ASSISTANCE.md)
-  and require explicit acceptance; scoped question/import paths do not call the
-  global IC suggestion helper.
+  In the question editor, a question without a category is checked after a short
+  pause in typing. The **Suggest from this framework** button can also run the
+  check on demand. Click **Use [category]** to apply a match. The check uses the
+  selected program version's [saved definitions](SCOPED_COMPETENCY_ASSISTANCE.md).
+  If the version lacks a clear match, select a category manually.
 - Saving a scoped draft fixes its framework permanently, even if batchless or
   still empty of questions. Its framework definitions freeze permanently at
   first use. Deleting a reference does not make that version editable again.
@@ -63,6 +65,11 @@ this version's ID. An unknown name remains uncategorized for explicit assignment
 it never creates a global category. Imported questions stay local until save and
 publication still requires a valid category/key for every question. AIKEN import
 and its dedicated mapping review remain F11.
+
+On 4 December 2026, program-scoped question editors gained automatic suggestions
+for uncategorized questions. In the import preview, open **Review questions** to
+get suggestions for the expanded row. Suggestions use the existing
+permission-checked endpoint. Staff still confirm the category.
 
 Atomic authoring validates the complete settings/question plan before applying
 changes. Append, individual question edit/delete, single publication and grouped

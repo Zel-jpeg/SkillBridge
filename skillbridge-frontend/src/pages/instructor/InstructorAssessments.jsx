@@ -221,7 +221,7 @@ export default function InstructorAssessments() {
       {showUpload && selected && !liveAssessment?.questions_locked && <DialogShell title="Import questions"
         description={`Add questions to the draft for ${selected.title}.`} onClose={closeUpload}>
         <div className="min-h-0 overflow-y-auto p-4 sm:p-6">
-          <QuestionImportPanel key={selected.id} categories={categories} scoped={Boolean(selected.framework_id)}
+          <QuestionImportPanel key={selected.id} categories={categories} framework={framework} scoped={Boolean(selected.framework_id)}
             onStage={rows => { importQuestions(rows); closeUpload() }} onCancel={closeUpload} />
         </div>
       </DialogShell>}
