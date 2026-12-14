@@ -60,6 +60,9 @@ class Fixture:
         if not path.startswith('/api/'):
             return route.continue_()
         self.calls[path] = self.calls.get(path, 0) + 1
+        if path == '/api/realtime/session/' and route.request.method == 'POST':
+            # Use the fixture's EventSource fallback even when the pilot is enabled.
+            return route.fulfill(status=503, json={})
         if route.request.method != 'GET':
             self.writes.append(path)
             return route.fulfill(status=405, json={'error': 'No writes in reminder checks'})
@@ -67,6 +70,8 @@ class Fixture:
             if self.mode == 'failure':
                 return route.fulfill(status=503, json={'error': 'Synthetic unavailable'})
             return route.fulfill(json=self.profile)
+        if path == '/api/notifications/':
+            return route.fulfill(json={'unread': 0, 'count': 0, 'through': None, 'results': []})
         if path == '/api/auth/me/':
             return route.fulfill(json=self.profile)
         if path == '/api/assessments/':

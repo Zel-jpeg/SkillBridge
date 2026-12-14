@@ -28,6 +28,15 @@ const blankQuestion = { id: 1, text: '', type: 'mcq', choices: ['', '', '', ''],
 const shared = [{ id: 1, name: 'Programming' }]
 const blank = { title: '', categories: shared, questions: [blankQuestion] }
 
+test('recovery preserves raw labels, manual choices and the catalog they belong to', () => {
+  const data = new Map([['sb-user', JSON.stringify({ id: 2, role: 'admin' })]])
+  const storage = { getItem: key => data.get(key), setItem: (key, value) => data.set(key, value) }
+  const question = { ...blankQuestion, sourceCategory: '  File  label ', categoryScope: 4, categoryId: 5, categoryOrigin: 'manual' }
+  const key = authoringDraftKey(storage)
+  writeAuthoringDraft(key, { categories: [], questions: [question] }, storage)
+  assert.deepEqual(readAuthoringDraft(key, storage).questions[0], question)
+})
+
 test('legacy automatic categories and batch/order defaults are not unfinished work', () => {
   assert.equal(isRecoverableAuthoringDraft({ ...blank, selectedBatchId: 4, displayOrder: '3' }, shared), false)
   assert.equal(isRecoverableAuthoringDraft({ ...blank, categories: [] }, shared), false)

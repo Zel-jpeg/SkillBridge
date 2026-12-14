@@ -32,6 +32,28 @@ class CompetencyAssistanceTests(APITestCase):
     def assist(self, query, kind='category', base=None):
         return self.client.post((base or self.base) + f'assist/{kind}/', query, format='json')
 
+    def test_import_matches_individual_queries_in_order_and_checks_permissions(self):
+        category = self.category()
+        SkillCategory.objects.create(framework=self.other_framework, name=category.name, description=category.description)
+        texts = ['Explain booking records for arrival reservations.', 'Quantum spectroscopy', '']
+        single = [self.assist({'question_text': value}).data for value in texts]
+        result = self.assist({'question_texts': texts})
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result.data['framework_digest'], single[0]['framework_digest'])
+        self.assertEqual(result.data['results'][0]['suggested_category']['id'], category.id)
+        for row, expected in zip(result.data['results'], single, strict=True):
+            self.assertEqual(row, {key: expected[key] for key in row})
+        shared = '/api/categories/assist/import/'
+        self.assertEqual(self.client.post(shared, {'question_texts': texts}, format='json').data['results'][0]['status'], 'empty_catalog')
+        for bad in ([], [None], ['x'] * 51, ['a' * 4001], 'bad'):
+            self.assertEqual(self.assist({'question_texts': bad}).status_code, 400)
+        self.assertEqual(self.assist({'question_texts': texts, 'answers': []}).status_code, 400)
+        self.client.force_authenticate(self.foreign)
+        self.assertEqual(self.assist({'question_texts': texts}).status_code, 404)
+        self.client.force_authenticate(self.student)
+        self.assertEqual(self.assist({'question_texts': texts}).status_code, 403)
+        self.assertEqual(self.client.post(shared, {'question_texts': texts}, format='json').status_code, 403)
+
     def test_saved_description_matches_without_global_vocabulary_or_mutation(self):
         category = self.category(name='Knowledge area Alpha', tags=[])
         before = (list(SkillCategory.objects.values()), ManagementAction.objects.count(), ChangeEvent.objects.count())

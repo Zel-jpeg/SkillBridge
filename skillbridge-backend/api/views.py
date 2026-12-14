@@ -1794,6 +1794,8 @@ def instructor_assessments(request):
     legacy_name = cache(_question_category_name)
     questions_data = [category_fields(question, framework, legacy_name, category_cache=category_cache)
                       for question in questions_data]
+    from .question_bank import check_copies, lineage, audit_copies
+    check_copies(request.user, framework, questions_data)
     publication_status = data.get('publication_status', 'closed' if legacy_active is False else 'published')
     if publication_status not in dict(Assessment.PUBLICATION_CHOICES):
         return Response({'error': 'Invalid publication_status'}, status=400)
@@ -1821,8 +1823,10 @@ def instructor_assessments(request):
         questions_data = []
 
     bind_batch(batch, framework)
+    from .assessment_templates import capture, source_version
     # Create the assessment
     assessment = Assessment.objects.create(
+        bank_version=source_version(request.user, data, framework),
         title=title,
         created_by=request.user,
         batch=batch,
@@ -1864,6 +1868,8 @@ def instructor_assessments(request):
         question = Question(
             assessment=assessment,
             skill_category=cat,
+            source_category=q_data.get('source_category'),
+            **lineage(q_data),
             question_text=q_text,
             question_type=q_type,
             question_order=order,
@@ -1894,6 +1900,8 @@ def instructor_assessments(request):
                 ))
     AnswerChoice.objects.bulk_create(answer_choices)
 
+    audit_copies(request.user, assessment, questions_data)
+    capture(request.user, assessment)
     record_action(request.user, 'assessment.create', 'assessment', assessment.id, assessment.batch_id,
                   after=assessment_state(assessment), question_count=len(created_questions))
 
@@ -2022,6 +2030,9 @@ def instructor_assessment_detail(request, assessment_id):
         apply_changes(assessment, question_plan, request.user)
     bind_batch(assessment.batch, framework)
     assessment.save()
+    if before['publication_status'] != 'published' or assessment.bank_version_id:
+        from .assessment_templates import capture
+        capture(request.user, assessment)
     record_action(request.user, 'assessment.update', 'assessment', assessment.id, assessment.batch_id,
                   before=before, after=assessment_state(assessment),
                   question_change_counts={key: len(value) for key, value in request.data.get('question_changes', {}).items()},
@@ -2077,6 +2088,7 @@ def instructor_assessment_questions(request, assessment_id):
             'question_text': q.question_text,
             'question_type': q.question_type,
             'question_order': q.question_order,
+            **({'source_category': q.source_category} if q.source_category is not None else {}),
             'category':      {'id': q.skill_category.id, 'name': q.skill_category.name} if q.skill_category else None,
             'choices':       choices,
         })
@@ -2166,6 +2178,9 @@ def instructor_assessment_add_questions(request, assessment_id):
     if StudentResponse.objects.filter(assessment=assessment).exists():
         return Response({'error': 'Questions cannot be added after an attempt exists; existing submissions are preserved.'}, status=409)
 
+    from .question_bank import check_copies, lineage, audit_copies
+    check_copies(request.user, framework, questions_data)
+    audit_copies(request.user, assessment, questions_data)
     # Append after the last existing question
     from django.db.models import Max
     current_max = (
@@ -2199,6 +2214,8 @@ def instructor_assessment_add_questions(request, assessment_id):
         question = Question.objects.create(
             assessment=assessment,
             skill_category=cat,
+            source_category=q_data.get('source_category'),
+            **lineage(q_data),
             question_text=q_text,
             question_type=q_type,
             question_order=current_max + i,
@@ -2226,6 +2243,9 @@ def instructor_assessment_add_questions(request, assessment_id):
     submissions_cleared = False
 
     total = assessment.questions.count()
+    if assessment.bank_version_id:
+        from .assessment_templates import capture
+        capture(request.user, assessment)
     record_action(request.user, 'question.append', 'assessment', assessment.id, assessment.batch_id,
                   added_count=created_count)
     return Response({
@@ -2292,6 +2312,9 @@ def instructor_question_detail(request, question_id):
         record_action(request.user, 'question.delete', 'question', question.id, question.assessment.batch_id,
                       assessment_id=question.assessment_id)
         question.delete()
+        if locked_assessment.bank_version_id:
+            from .assessment_templates import capture
+            capture(request.user, locked_assessment)
         return Response({'ok': True})
 
     # ── PATCH ─────────────────────────────────────────────────────────────────
@@ -2365,6 +2388,9 @@ def instructor_question_detail(request, question_id):
                         is_correct=c['is_correct'],
                     )
 
+    if locked_assessment.bank_version_id:
+        from .assessment_templates import capture
+        capture(request.user, locked_assessment)
     # Return refreshed question so the frontend can reconcile its local state
     record_action(request.user, 'question.update', 'question', question.id, question.assessment.batch_id,
                   assessment_id=question.assessment_id, changed_fields=sorted(data))
@@ -4592,9 +4618,12 @@ def placement_suggestions(request):
         row['position_id']: row['count']
         for row in allocated_approvals(position_id__in=position_ids).values('position_id').annotate(count=Count('id'))
     }
+    scoped_approvals = allocated_approvals(student_id__in=student_ids)
+    if request.user.role == 'instructor':
+        scoped_approvals = scoped_approvals.filter(batch__in=managed_batches(request.user))
     approved_by_student = {
         placement.student_id: placement
-        for placement in _placement_select_related(allocated_approvals(student_id__in=student_ids))
+        for placement in _placement_select_related(scoped_approvals)
     }
     latest_by_student_position = {}
     for placement in _placement_select_related(OJTPlacement.objects.filter(
@@ -4714,6 +4743,29 @@ def placement_suggestions(request):
         'include_history': include_history,
         'include_placed': include_placed,
     })
+
+
+def _manual_approval(request, student, batch, position):
+    """Save the current evidence, if any, after scope and capacity validation."""
+    recommendation = (eligible_recommendations(Recommendation.objects.filter(
+        student=student, batch=batch, position=position, is_current=True,
+    )).first() if combined_is_unlocked(student, batch) else None)
+    placement = OJTPlacement(
+        student=student,
+        company=position.company,
+        position=position,
+        batch=batch,
+        status=OJTPlacement.STATUS_APPROVED,
+        remarks=str(request.data.get('remarks') or '').strip(),
+        assigned_by=request.user,
+        approved_by=request.user,
+        approved_at=timezone.now(),
+    )
+    if recommendation:
+        placement.copy_recommendation_snapshot(recommendation)
+    placement.clean()
+    placement.save()
+    return placement
 
 
 def _record_placement_decision(actor, placement, action, description, *, notify):
@@ -5034,24 +5086,7 @@ def placement_manual_assign(request):
                 return Response({'error': 'This opening is unavailable for the student’s program.'}, status=409)
             if BatchEnrollment.objects.filter(student=student, batch=batch, profile_review_required=True).exists():
                 return Response({'error': 'The student must confirm their profile for this batch first.'}, status=409)
-            recommendation = (eligible_recommendations(Recommendation.objects.filter(
-                student=student, batch=batch, position=position, is_current=True,
-            )).first() if combined_is_unlocked(student, batch) else None)
-            placement = OJTPlacement(
-                student=student,
-                company=position.company,
-                position=position,
-                batch=batch,
-                status=OJTPlacement.STATUS_APPROVED,
-                remarks=str(request.data.get('remarks') or '').strip(),
-                assigned_by=request.user,
-                approved_by=request.user,
-                approved_at=timezone.now(),
-            )
-            if recommendation:
-                placement.copy_recommendation_snapshot(recommendation)
-            placement.clean()
-            placement.save()
+            placement = _manual_approval(request, student, batch, position)
             _record_placement_decision(request.user, placement, 'placement.approve', 'OJT placement approved', notify=True)
     except User.DoesNotExist:
         return Response({'error': 'Student not found.'}, status=404)

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApi, invalidateCache, fetchWithDedup } from '../hooks/useApi'
 import DialogShell from './DialogShell'
+import AvailabilityReview from './AvailabilityReview'
 import ConfirmModal from './admin/ConfirmModal'
 import { downloadCycleReport } from '../utils/cycleReports'
 
@@ -53,6 +54,9 @@ export default function BatchReportReview({ batchId, role, mode = 'launcher', on
       <div><h3 className="text-sm font-semibold">Saved batch reports</h3><p className="mt-1 text-gray-600 dark:text-gray-300">{preview.batch.name} · Downloads use the facts recorded when each report was saved.</p></div>
       {preview.snapshot_count > 0 ? <div className="flex flex-wrap items-center gap-3"><label>Saved version <select className="ml-2 min-h-11 rounded-xl border border-gray-300 bg-transparent px-3 dark:border-gray-700" value={version || String(preview.snapshot_count)} onChange={e => setVersion(e.target.value)}>{Array.from({ length: preview.snapshot_count }, (_, i) => <option key={i} value={i + 1}>Version {i + 1}</option>)}</select></label>{['pdf', 'xlsx', 'csv'].map(format => <button key={format} className={button} disabled={busy} onClick={() => download(format)}>Download {format.toUpperCase()}</button>)}</div> : <p className="rounded-xl border border-gray-200 p-4 text-gray-600 dark:border-gray-700 dark:text-gray-300">No saved report yet. Use Batch actions → Save report & archive batch when this recommendation cycle is ready to close. Older archives may not have a saved report.</p>}
       <p className="text-gray-500 dark:text-gray-400">Saved reports preserve assessment scores, ranked matches, coordinator decisions and the openings recorded at that time.</p>
+      {preview.batch.status === 'archived' && (data.program_id
+        ? <AvailabilityReview programId={data.program_id} />
+        : <Link className={button} to={role === 'admin' ? '/admin/companies' : '/instructor/companies/manage'}>Review partner availability</Link>)}
     </> : <>
       <p className="text-gray-600 dark:text-gray-300">Review <strong>{preview.batch.name}</strong> before archiving this recommendation batch. Its student records and approved decisions will stay in history.</p>
       <dl className="grid grid-cols-3 divide-x divide-gray-200 rounded-xl bg-gray-50 py-2 dark:divide-gray-700 dark:bg-gray-800">{[['Students', preview.students.length], ['Assessments', preview.assessment_definitions.length], ['Approved decisions', preview.approved_decisions]].map(([label, value]) => <div className="min-w-0 px-2 sm:px-3" key={label}><dt className="wrap-anywhere text-xs text-gray-600 dark:text-gray-300">{label}</dt><dd className="mt-0.5 text-lg font-semibold tabular-nums">{value}</dd></div>)}</dl>

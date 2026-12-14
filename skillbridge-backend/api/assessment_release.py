@@ -53,6 +53,8 @@ def publish_assessments(request, batch_id):
     for assessment in drafts:
         assessment.publication_status = Assessment.PUBLICATION_PUBLISHED
         assessment.save(update_fields=['publication_status'])
+        from .assessment_templates import capture
+        capture(request.user, assessment)
         activity = record_action(request.user, 'assessment.publish', 'assessment', assessment.id, batch.id,
                                  activity_description=f'Published {assessment.title}',
                                  release_assessment_ids=sorted(ids))

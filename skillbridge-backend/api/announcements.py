@@ -13,7 +13,7 @@ from .activity import positive_number
 from .assessment_progress import current_enrollment
 from .cycle_lifecycle import lifecycle_lock
 from .management_access import managed_batches, record_action, require_manager
-from .models import Announcement, Batch, BatchEnrollment, InstructorAssignment, Program, User
+from .models import Announcement, Batch, BatchEnrollment, InstructorAssignment, Program, User, UserNotification
 from .notifications import notify_users, wake_recipients
 from .program_scope import assigned_program_ids
 
@@ -140,6 +140,12 @@ def _published_scope(user):
     ).distinct()
 
 
+def _with_delivery(rows, user):
+    # Active posts can be visible without a publication-time delivery.
+    delivery = UserNotification.objects.filter(announcement_id=OuterRef('pk'), recipient=user)
+    return rows.annotate(notification_id=Subquery(delivery.order_by().values('pk')[:1]))
+
+
 def _serialize(item, manage=False):
     result = {
         'id': item.pk, 'title': item.title, 'message': item.message, 'publisher': item.publisher_name,
@@ -148,6 +154,8 @@ def _serialize(item, manage=False):
     }
     if manage:
         result['audience'] = item.audience
+    else:
+        result['notification_id'] = item.notification_id
     return result
 
 
@@ -169,6 +177,8 @@ def announcements(request):
         if view not in ('all', 'important', 'manage'):
             raise ValidationError({'view': 'Choose a valid announcement view.'})
         rows = _published_scope(user) if view == 'manage' else visible_announcements(user)
+        if view != 'manage':
+            rows = _with_delivery(rows, user)
         if view == 'important':
             rows = rows.filter(important=True)
         count = rows.count()
@@ -210,7 +220,8 @@ def announcements(request):
 def announcement_detail(request, announcement_id):
     user = request.user
     if request.method == 'GET':
-        return Response(_serialize(get_object_or_404(visible_announcements(user), pk=announcement_id)))
+        rows = _with_delivery(visible_announcements(user), user)
+        return Response(_serialize(get_object_or_404(rows, pk=announcement_id)))
     item = get_object_or_404(Announcement.objects.select_for_update(), pk__in=_published_scope(user).values('pk'),
                             pk=announcement_id)
     if item.withdrawn_at:

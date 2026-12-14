@@ -125,6 +125,89 @@ class SectionIActivityTests(TestCase):
         call_command('notify_assessment_deadlines')
         self.assertEqual(UserNotification.objects.filter(recipient=self.student).count(), 3)
 
+    def test_global_preview_delivery_edit_expiry_and_moderation(self):
+        publish = reverse('announcements')
+        history = reverse('notification_history')
+        self.client.force_authenticate(self.admin)
+        payload = dict(title='Orientation', message='Bring a form', audience='everyone', important=True,
+                       expires_at=(timezone.now() + timedelta(hours=1)).isoformat())
+        preview = self.client.post(publish, {**payload, 'preview': True}, format='json')
+        self.assertEqual(preview.data['recipient_count'], 4)
+        self.assertFalse(UserNotification.objects.exists())
+        created = self.client.post(publish, {**payload, 'confirm': True}, format='json')
+        detail = reverse('announcement_detail', args=[created.data['id']])
+        for account in (self.admin, self.instructor, self.student, self.other):
+            self.client.force_authenticate(account)
+            row = UserNotification.objects.get(recipient=account)
+            self.assertEqual(self.client.get(history).data['unread'], 1)
+            self.assertEqual(self.client.get(detail).data['notification_id'], row.pk)
+            row.refresh_from_db()
+            self.assertIsNone(row.read_at)
+        self.assertEqual(self.client.post(publish, payload, format='json').status_code, 403)
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.patch(detail, {**payload, 'title': 'New title'}, format='json').status_code, 200)
+        self.assertEqual(UserNotification.objects.count(), 4)
+        with patch('django.utils.timezone.now', return_value=timezone.now() + timedelta(hours=2)):
+            self.assertEqual(self.client.get(publish, {'view': 'manage'}).data['count'], 1)
+            self.assertEqual(self.client.get(publish, {'view': 'important'}).data['count'], 0)
+            self.assertEqual(self.client.get(history).data['unread'], 0)
+            self.assertEqual(self.client.get(detail).status_code, 404)
+
+    def test_program_grants_batch_archive_and_role_audience(self):
+        from .models import Institute, InstructorAssignment, Program
+
+        staff = self.account('instructor', 'outside')
+        institute = Institute.objects.create(name='Demo institute', code='DEMO')
+        program = Program.objects.create(institute=institute, name='Demo program', code='DP')
+        grant = InstructorAssignment.objects.create(instructor=self.instructor, program=program)
+        self.student.program = program
+        self.student.save(update_fields=['program'])
+        self.batch.program = program
+        self.batch.save(update_fields=['program'])
+        publish = reverse('announcements')
+        history = reverse('notification_history')
+        payload = dict(title='Demo', message='Details', confirm=True)
+        batch = dict(payload, audience='batch', batch_ids=[self.batch.pk])
+        self.client.force_authenticate(staff)
+        self.assertEqual(self.client.post(publish, batch, format='json').status_code, 403)
+        self.client.force_authenticate(self.admin)
+        for audience, recipients in [
+            (dict(audience='role', audience_role='student'), [self.student, self.other]),
+            (dict(audience='program', program_id=program.pk), [self.student, self.instructor]),
+        ]:
+            response = self.client.post(publish, {**payload, **audience}, format='json')
+            rows = UserNotification.objects.filter(announcement_id=response.data['id'])
+            self.assertCountEqual(rows.values_list('recipient_id', flat=True), [u.pk for u in recipients])
+        self.client.force_authenticate(self.instructor)
+        self.assertEqual(self.client.post(publish, batch, format='json').status_code, 201)
+        self.assertEqual(self.client.get(history).data['unread'], 2)
+        grant.is_active = False
+        grant.save()
+        self.assertEqual(self.client.get(history).data['unread'], 0)
+        self.assertEqual(self.client.post(publish, batch, format='json').status_code, 403)
+        self.batch.status = 'archived'
+        self.batch.save()
+        self.client.force_authenticate(self.student)
+        self.assertEqual(self.client.get(history).data['unread'], 2)
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.post(publish, batch, format='json').status_code, 403)
+
+    def test_snapshot_spans_pages_and_excludes_later_arrivals(self):
+        for i in range(22):
+            notify_users([self.student.pk], source_key=str(i), title=str(i), kind='assessment')
+        self.client.force_authenticate(self.student)
+        history = reverse('notification_history')
+        preview = self.client.get(history, {'limit': 8}).data
+        self.assertEqual(len(preview['results']), 8)
+        self.assertEqual(preview['unread'], 22)
+        self.assertEqual(len(self.client.get(history, {'page': 2}).data['results']), 2)
+        notify_users([self.student.pk], source_key='new', title='Next', kind='assessment')
+        response = self.client.post(reverse('update_all_notifications'),
+                                    {'action': 'read-all', 'through': preview['through']}, format='json')
+        self.assertEqual(response.data['updated'], 22)
+        unread = self.client.get(history, {'view': 'unread', 'page': 2}).data
+        self.assertEqual((unread['page'], unread['unread'], unread['results'][0]['title']), (1, 1, 'Next'))
+
     def test_announcements_recheck_scope_for_feeds_and_stored_bell_notices(self):
         publish = reverse('announcements')
         payload = dict(title='A scoped update', message='A notice for this cohort', audience='batch',
@@ -153,7 +236,7 @@ class SectionIActivityTests(TestCase):
         late = self.account('student', 'late')
         BatchEnrollment.objects.create(student=late, batch=self.batch)
         self.client.force_authenticate(late)
-        self.assertEqual(self.client.get(detail).status_code, 200)
+        self.assertIsNone(self.client.get(detail).data['notification_id'])
         self.assertEqual(self.client.get(reverse('notification_history')).data['count'], 0)
         self.enrollment.delete()
         self.client.force_authenticate(self.student)

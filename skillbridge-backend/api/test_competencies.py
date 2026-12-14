@@ -48,6 +48,74 @@ class CompetencyCatalogTests(APITestCase):
     def change(self, **changes):
         return self.client.patch(self.base, {'expected_digest': self.detail()['digest'], **changes}, format='json')
 
+    def reuse_payload(self):
+        for name in ('Routing', 'Switching'):
+            InstituteSkill.objects.create(institute=self.program.institute, name=name,
+                                          description=f'Explain {name}.', tags=['Network'])
+        return {'institute_id': self.program.institute_id, 'framework_id': self.framework['id'],
+                'expected_digest': self.detail()['digest'],
+                'skills': self.client.get(reverse('institute_skills', args=[self.program.institute_id])).data}
+
+    def reuse(self, payload):
+        return self.client.post(self.url() + 'reuse/', payload, format='json')
+
+    def test_reuse_saves_independent_copies_and_rejects_duplicate_or_stale_reviews(self):
+        payload = self.reuse_payload()
+        response = self.reuse(payload)
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['framework']['id'], self.framework['id'])
+        self.assertEqual(response.data['framework']['category_count'], 2)
+        self.assertEqual(self.reuse(payload).status_code, 409)
+        payload['expected_digest'] = self.detail()['digest']
+        self.assertEqual(self.reuse(payload).status_code, 409)
+        InstituteSkill.objects.filter(institute=self.program.institute).update(description='Edited')
+        self.assertEqual(self.reuse(payload).status_code, 409)
+        self.assertEqual(SkillCategory.objects.get(framework_id=self.framework['id'], name='Routing').description,
+                         'Explain Routing.')
+
+    def test_reuse_copies_frozen_version_once_and_keeps_bound_batch(self):
+        original = self.add().data
+        batch = Batch.objects.create(name='Bound', program=self.program, institute=self.program.institute,
+                                     instructor=self.owner, framework_id=self.framework['id'])
+        payload = self.reuse_payload()
+        response = self.reuse(payload)
+        self.assertEqual(response.status_code, 201, response.data)
+        updated = response.data['framework']
+        self.assertEqual((updated['version'], updated['category_count']), (2, 3))
+        mapped = SkillCategory.objects.get(pk=response.data['category_map'][str(original['id'])])
+        self.assertEqual((mapped.framework_id, mapped.source_category_id), (updated['id'], original['id']))
+        batch.refresh_from_db()
+        self.assertEqual(batch.framework_id, self.framework['id'])
+        self.assertEqual(self.detail()['category_count'], 1)
+        self.assertEqual(self.reuse(payload).status_code, 409)
+        self.assertEqual(self.program.competency_frameworks.count(), 2)
+
+    def test_reuse_checks_current_grants_institute_and_every_reviewed_definition(self):
+        payload = self.reuse_payload()
+        for user, status in [(self.foreign, 404), (self.student, 403)]:
+            self.client.force_authenticate(user)
+            self.assertEqual(self.reuse(payload).status_code, status)
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.reuse({**payload, 'institute_id': self.other_program.institute_id}).status_code, 400)
+        self.assertEqual(self.reuse({**payload, 'skills': payload['skills'] * 2}).status_code, 400)
+        payload['skills'][1]['name'] = 'Changed during review'
+        self.assertEqual(self.reuse(payload).status_code, 409)
+        self.assertEqual(self.detail()['category_count'], 0)
+        self.grant.delete()
+        self.assertEqual(self.reuse(payload).status_code, 404)
+
+    def test_reuse_starts_unconfigured_ic_program_from_shared_categories(self):
+        institute = Institute.objects.create(code='IC', name='Computing')
+        program = Program.objects.create(institute=institute, code='BSIT', name='IT')
+        self.client.force_authenticate(self.admin)
+        row = SkillCategory.objects.create(name='Networks', description='Review networks', tags=['LAN'])
+        payload = {'framework_id': None, 'expected_digest': None, 'institute_id': institute.pk,
+                   'skills': [{'id': row.pk, 'name': row.name, 'description': row.description, 'tags': row.tags}]}
+        response = self.client.post(self.url(program=program) + 'reuse/', payload, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(program.competency_frameworks.get().categories.get().name, row.name)
+        self.assertEqual(self.client.post(self.url(program=program) + 'reuse/', payload, format='json').status_code, 409)
+
     def test_shared_institute_catalog_is_scoped_and_independent_of_program_copies(self):
         url = reverse('institute_skills', args=[self.program.institute_id])
         foreign_url = reverse('institute_skills', args=[self.other_program.institute_id])

@@ -1,0 +1,181 @@
+"""Exercise real authenticated placement writes against the disposable HTTP fixture."""
+import json
+from playwright.sync_api import expect, sync_playwright
+from organization_playwright import BASE, OUT, errors, session, api
+
+institute, program = json.loads((OUT / 'board.json').read_text())
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(channel='chrome', headless=True)
+    def button(name):
+        return page.get_by_role('button', name=name, exact=True)
+
+    def open_board(role, width=1440):
+        global page
+        ctx, page = session(browser, role, width, width < 500, width < 500)
+        page.set_default_timeout(25000)
+        expect.set_options(timeout=20000)
+        page.goto(BASE + '/' + role + '/placements' + (f'?institute={institute}&program={program}' if role == 'admin' else ''))
+        button('Assignment board').click()
+        expect(page.locator('.ab-board')).to_be_visible()
+        page.wait_for_load_state('networkidle')
+        page.locator('.ab-board').evaluate('node=>node.scrollIntoView({block:"center"})')
+        return ctx
+
+    def saved(label):
+        with page.expect_response(lambda r: r.url.endswith('/placements/board/')) as result:
+            button(label).click()
+        assert result.value.ok, (label, result.value.status, result.value.json().get('error'))
+        expect(page.get_by_role('dialog')).to_have_count(0)
+        page.wait_for_load_state('networkidle')
+
+    def screenshot(name):
+        page.screenshot(path=OUT/(name+'.png'))
+
+    def fitted(name):
+        modal = page.get_by_role('dialog')
+        expect(modal).to_be_visible()
+        page.wait_for_timeout(250)
+        assert modal.evaluate("""el=>{
+          const end = el.querySelector('.pl-dialog-actions').getBoundingClientRect().bottom
+          const box = el.getBoundingClientRect()
+          return box.bottom - end <= 32 && end <= box.bottom && box.height < innerHeight && box.top >= 0
+        }"""), name
+        screenshot(name)
+
+    def hold(student, target):
+        student.scroll_into_view_if_needed()
+        a, b = student.bounding_box(), target.bounding_box()
+        page.mouse.move(a['x'] + 32, a['y'] + 26)
+        page.mouse.down()
+        page.mouse.move(b['x'] + b['width'] * .32, b['y'] + 62, steps=10)
+        expect(page.locator('.ab-float')).to_be_visible()
+        expect(student).to_have_css('outline-style','dashed')
+        expect(target).to_have_css('outline-style','dashed')
+        page.wait_for_timeout(200)
+
+    try:
+        ctx = open_board('instructor')
+        assert 'Other Student' not in page.locator('.ab-board').inner_text()
+        assert 'Partner 9' not in page.locator('.ab-strip').inner_text()
+        expect(page.locator('.ab-person').first).to_contain_text('95%')
+        button('Select Student One').click()
+        button('Show recommendation').click()
+        expect(page.locator('.ab-opening').filter(has_text='Developer Intern')).to_contain_text('Top recommendation')
+        button('Clear selection').click()
+        screenshot('instructor')
+        strip = page.locator('.ab-strip')
+        strip.hover()
+        page.mouse.wheel(0, 420)
+        page.wait_for_function("document.querySelector('.ab-strip').scrollLeft > 100")
+        strip.focus()
+        page.keyboard.press('Home')
+        page.wait_for_function("document.querySelector('.ab-strip').scrollLeft === 0")
+        for selector in ['.ab-scroll', '.ab-strip']:
+            expect(page.locator(selector)).to_have_css('scrollbar-width','none')
+        button('Highest match ⌄').click()
+        fitted('sort')
+        button('Cancel').click()
+        button('Filter students').click()
+        page.locator('.sb-roster-filter-chip').filter(has_text='No match').click()
+        screenshot('filter')
+        button('Apply filters').click()
+        expect(page.locator('.ab-person').first).not_to_contain_text('95%')
+        button('Filter students (1)').click()
+        button('Clear filters').click()
+        button('Apply filters').click()
+        expect(page.locator('.ab-person').first).to_contain_text('95%')
+        button('Filter positions').click()
+        page.locator('.sb-roster-filter-chip').filter(has_text='Open').click()
+        button('Clear filters').click()
+        button('Cancel').click()
+        page.get_by_role('button', name='Awaiting allocation').click()
+        button('View allocation details for Mine Student 00').click()
+        fitted('allocation')
+        button('Close allocation details').click()
+        button('Assignment board').click()
+        page.locator('.ab-board').evaluate('node=>node.scrollIntoView({block:"center"})')
+        student = page.locator('.ab-scroll .ab-person').filter(has_text='Mine Student 00')
+        opening = page.locator('.ab-opening')
+        hold(page.locator('.ab-scroll .ab-person').first, opening.nth(1))
+        assert page.locator('.ab-float .ab-person').evaluate("node=>getComputedStyle(node).transform !== 'none'")
+        screenshot('drag')
+        page.keyboard.press('Escape')
+        page.mouse.up()
+        expect(page.locator('.ab-float,[data-lifted],[data-over]')).to_have_count(0)
+        expect(page.get_by_role('dialog')).to_have_count(0)
+        page.get_by_label('Partner or position').fill('Partner')
+        page.emulate_media(reduced_motion='reduce')
+        hold(student, opening.nth(0))
+        expect(page.locator('.ab-float .ab-person')).to_have_css('transform','none')
+        page.mouse.up()
+        page.emulate_media(reduced_motion='no-preference')
+        expect(button('Confirm assignment')).to_be_visible()
+        button('Cancel').click()
+        assert not api(ctx, '/api/placements/suggestions/', role='instructor').json()['approved_placements']
+        student.drag_to(opening.nth(0))
+        screenshot('review')
+        saved('Confirm assignment')
+        button('Edit Mine Student 00').click()
+        page.get_by_label('Remarks', exact=True).fill('Updated note')
+        saved('Save remarks')
+        placed = page.locator('.ab-assigned').filter(has_text='Mine Student 00')
+        page.get_by_label('Partner or position').fill('Partner')
+        placed.drag_to(opening.nth(1))
+        expect(page.get_by_role('textbox', name='Remarks')).to_have_value('Updated note')
+        saved('Confirm transfer')
+        expect(opening.filter(has_text='Opening 1')).to_contain_text('Mine Student 00')
+        placed.drag_to(page.locator('.ab-waiting'))
+        expect(button('Confirm removal')).to_be_disabled()
+        page.get_by_label('Reason for removal (required)').fill('Review again')
+        saved('Confirm removal')
+        expect(student).to_be_visible()
+        print('PASS instructor scope, scrolling, filters, drag, cancel, approve, edit, transfer and remove', flush=True)
+        ctx.close()
+        ctx = open_board('admin')
+        page.get_by_label('Search students').fill('Other Student')
+        button('Select Other Student 00').focus()
+        page.keyboard.press('Enter')
+        button('Review assignment').first.click()
+        saved('Confirm assignment')
+        button('Decision history').click()
+        button('Decision details for Other Student 00').first.click()
+        fitted('decision')
+        button('Manage assignment').click()
+        expect(button('Return to Waiting')).to_be_visible()
+        button('Cancel').click()
+        screenshot('admin')
+        print('PASS admin scope, keyboard and managing the current decision from history', flush=True)
+        ctx.close()
+        ctx = open_board('instructor', 375)
+        assert 'Other Student' not in page.locator('.ab-board').inner_text()
+        button('Highest match ⌄').tap()
+        fitted('mobile-sort')
+        button('Cancel').tap()
+        button('Filter students').tap()
+        expect(page.locator('.sb-roster-filter-sheet')).to_be_visible()
+        button('Cancel').tap()
+        button('Select Mine Student 00').tap()
+        page.get_by_label('Partner or position').fill('Partner')
+        screenshot('mobile')
+        expect(page.locator('.ab-opening').first).to_contain_text('1 approved')
+        button('Review assignment').first.tap()
+        saved('Confirm assignment')
+        button('Partners and assignments →').tap()
+        page.get_by_label('Partner or position').fill('Partner')
+        button('Edit Mine Student 00').tap()
+        button('Transfer to another position').tap()
+        button('Review transfer').first.tap()
+        saved('Confirm transfer')
+        for w in [320, 390, 768, 1024, 1366]:
+            page.set_viewport_size({'width':w, 'height':800})
+            page.wait_for_timeout(180)
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), w
+            assert page.locator('.ab-board').evaluate('el=>el.scrollWidth<=el.clientWidth+1'), w
+        assert not errors, errors
+        print('PASS shared occupancy without peer names, mobile touch, transfer, dark mode and responsive widths')
+    except Exception:
+        screenshot('error')
+        print(errors)
+        raise
+    finally:
+        browser.close()

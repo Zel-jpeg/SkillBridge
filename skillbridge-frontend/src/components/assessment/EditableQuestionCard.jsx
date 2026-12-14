@@ -265,7 +265,7 @@ export default function EditableQuestionCard({ q, index, previewText = q.questio
                   ))}
                 </div>
                 {framework && q.category && <p className="text-xs leading-5 text-gray-500">{categories.find(category => category.id === q.category.id)?.description}</p>}
-                {framework && <ScopedQuestionSuggestion framework={framework} text={q.question_text} categoryId={q.category?.id} onAccept={category => onUpdate(q._tempId, { category: { id: category.id, name: category.name } })} />}
+                {framework && <ScopedQuestionSuggestion framework={framework} auto={!categoryActions} text={q.question_text} categoryId={q.category?.id} onAccept={category => onUpdate(q._tempId, { category: { id: category.id, name: category.name } })} />}
                 {!framework && suggestedCategory && (
                   <div className="mt-1 flex items-center gap-2">
                     <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">Suggested:</span>
@@ -286,6 +286,7 @@ export default function EditableQuestionCard({ q, index, previewText = q.questio
                 )}
               </div>
             )}
+            {q.source_category != null && <p className="mt-2 wrap-anywhere text-xs text-gray-600 dark:text-gray-300">File category: {q.source_category.trim() || 'Missing'}{!q.category && ' · Choose a category before publishing.'}</p>}
             {categoryActions}
           </div>
         </div>

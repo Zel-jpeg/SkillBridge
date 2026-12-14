@@ -28,6 +28,12 @@ test('scoped assistance rejects foreign framework, malformed vocabulary and inve
   const matched = { ...shared, status: 'matched', suggested_category: category, candidates: [category] }
   const config = { method: 'post', url: '/api/management/programs/3/frameworks/7/assist/category/' }
   assert.doesNotThrow(() => validateApiResponse({ config, status: 200, data: matched }))
+  for (const url of [config.url, '/api/categories/assist/import/']) {
+    const validate = results => validateApiResponse({ config: { ...config, url }, status: 200, data: { ...shared, results } })
+    assert.doesNotThrow(() => validate([matched, { status: 'no_match', suggested_category: null, candidates: [] }]))
+    assert.throws(() => validate([matched, { ...matched, candidates: [] }]))
+    assert.throws(() => validate(Array(51).fill(matched)))
+  }
   for (const data of [{ ...matched, framework_id: 9 }, { ...matched, candidates: [] }, { ...matched, status: 'ambiguous' },
     { ...matched, suggested_category: { ...category, similarity: 9 } }]) {
     assert.throws(() => validateApiResponse({ config, status: 200, data }))
@@ -47,6 +53,11 @@ test('competency pages reject malformed definition flags, tags and program ident
   const framework = { id: 7, program_id: 3, version: 1, program, name: 'Knowledge', description: 'Defined scope', is_active: true, locked: false, can_edit: true, can_manage: true, category_count: 1, digest: 'a'.repeat(64) }
   const category = { id: 8, framework_id: 7, name: 'Shared', description: 'Defined knowledge', tags: ['Manual'], can_edit: true, digest: 'b'.repeat(64) }
   const authoring = { framework, categories: [category] }
+  const reuse = data => validateApiResponse({ config: { method: 'post', url: '/api/management/programs/3/frameworks/reuse/' }, status: 201, data })
+  assert.doesNotThrow(() => reuse({ framework, category_map: { 8: 21 } }))
+  assert.throws(() => reuse({ framework, category_map: { 8: null } }))
+  assert.throws(() => reuse({ framework: { ...framework, program: { ...program, id: 4 }, program_id: 4 }, category_map: {} }))
+  assert.throws(() => reuse({ framework, category_map: [] }))
   const authoringConfig = { method: 'get', url: '/api/management/programs/3/frameworks/7/authoring/' }
   assert.doesNotThrow(() => validateApiResponse({ config: authoringConfig, status: 200, data: authoring }))
   assert.throws(() => validateApiResponse({ config: authoringConfig, status: 200, data: { ...authoring, categories: [{ ...category, framework_id: 9 }] } }))

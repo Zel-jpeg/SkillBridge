@@ -1,13 +1,13 @@
 import { useRef, useState } from 'react'
-import { updateNotice } from '../api/notificationInbox'
-import { invalidateCache, useApi } from '../hooks/useApi'
+import { updateNotice, useInbox } from '../api/notificationInbox'
+import { invalidateCache } from '../hooks/useApi'
 import { manilaTime, relativeTime } from '../utils/activityTime'
 import { useToast } from '../context/ToastContext'
 import Pagination from '../components/Pagination'
 import NoticeDetailsDialog from '../components/NoticeDetailsDialog'
 import { BellIcon, ChevronRightIcon } from '../components/Icons'
 
-const button = 'rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-green-600 disabled:opacity-50 dark:border-gray-700'
+const button = 'min-h-11 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-green-600 disabled:opacity-50 dark:border-gray-700'
 
 export default function NotificationHistory() {
   const [view, setView] = useState('all')
@@ -18,9 +18,10 @@ export default function NotificationHistory() {
   const opener = useRef(null)
   const { showToast } = useToast()
   const url = `/api/notifications/?view=${view}&page=${page}`
-  const { data, error, loading } = useApi(url)
+  const { data, error, loading } = useInbox(url)
 
   async function update(action, options) {
+    if (busy) return
     try {
       setBusy(true)
       return await updateNotice(action, options)
@@ -54,9 +55,9 @@ export default function NotificationHistory() {
       <p role="status" className="mb-2 text-sm text-gray-600 dark:text-gray-300">{data.unread} unread</p>
       {data.results?.length ? <ul className="space-y-2">
         {data.results.map(item => <li key={item.id} className="flex flex-wrap items-start gap-2 rounded-xl border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
-          <button type="button" aria-label={item.title} aria-haspopup="dialog" onClick={event => openNotice(item, event)} className="flex min-w-0 grow basis-48 items-start gap-3 rounded-lg p-2.5 text-left hover:bg-green-50 focus-visible:outline-2 focus-visible:outline-green-600 dark:hover:bg-green-950">
+          <button type="button" disabled={busy} aria-label={item.title} aria-haspopup="dialog" onClick={event => openNotice(item, event)} className="flex min-w-0 grow basis-48 items-start gap-3 rounded-lg p-2.5 text-left hover:bg-green-50 focus-visible:outline-2 focus-visible:outline-green-600 dark:hover:bg-green-950">
             <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-green-50 text-green-800 dark:bg-green-950 dark:text-green-200"><BellIcon size={16} /></span>
-            <span className="min-w-0 grow wrap-anywhere"><span className="block text-sm font-semibold">{item.title}</span>
+            <span className="min-w-0 grow wrap-anywhere"><span className={`block text-sm ${item.read_at ? 'font-medium' : 'font-bold'}`}>{item.title}</span>
             {item.message && <span className="mt-1 line-clamp-2 text-sm text-gray-700 dark:text-gray-300">{item.message}</span>}
             <span className="mt-2 block text-xs text-gray-600 dark:text-gray-300">
               <time dateTime={item.notified_at} title={manilaTime(item.notified_at)}>{relativeTime(item.notified_at)}</time>

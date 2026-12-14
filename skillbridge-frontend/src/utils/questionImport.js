@@ -98,13 +98,14 @@ export function parseAikenQuestions(content) {
   return { rows: removeSourceQuestionNumbers(rows, errs), errs }
 }
 
-function validatedRows(values) {
+function validatedRows(values, spreadsheet = false) {
   const rows = []
   const errs = []
-  for (const { rowNum, question, type, choices, correct, category } of values) {
+  for (const { rowNum, question, type, choices, correct, category, sourceCategory = category } of values) {
     const errors = []
     if (!question) errors.push('Question text is required.')
-    if (!category) errors.push('Category is required.')
+    if (!spreadsheet && !category) errors.push('Category is required.')
+    if (sourceCategory.length > 500 || sourceCategory.includes('\0')) errors.push('Use a file category of at most 500 characters without null characters.')
     const key = correct.toUpperCase()
     let correctIdx = null
     if (type === 'mcq') {
@@ -119,7 +120,7 @@ function validatedRows(values) {
       if (!correct) errors.push('A correct answer is required for identification.')
     } else errors.push('Type must be mcq, truefalse or identification.')
     if (errors.length) errs.push({ rowNum, question, errors })
-    else rows.push({ rowNum, question, type, category, correctIdx,
+    else rows.push({ rowNum, question, type, category, sourceCategory, correctIdx,
       choices: type === 'truefalse' ? ['True', 'False'] : type === 'identification' ? [] : choices,
       identAnswer: type === 'identification' ? correct : '',
     })
@@ -160,22 +161,38 @@ export function parseNativeQuestions(content) {
   return { rows: removeSourceQuestionNumbers(parsed.rows, errors), errs: errors }
 }
 
-export function parseSpreadsheetQuestions(raw) {
-  const { rows, errs } = validatedRows(raw.map((row, index) => {
+function headerKey(name) {
+  return String(name ?? '').normalize('NFKC').trim().toLowerCase().replace(/[\s_-]+/g, '_')
+}
+
+export function parseSpreadsheetQuestions(raw, headers = null) {
+  const names = headers?.map(headerKey)
+  const seen = new Set()
+  for (const name of names || []) {
+    if (!name) continue
+    if (seen.has(name)) return { rows: [], errs: [{ rowNum: 1, errors: [`Duplicate column “${name}”. Keep one copy.`] }] }
+    seen.add(name)
+  }
+  const { rows, errs } = validatedRows(raw.flatMap((value, index) => {
+    if (names && value.every(cell => String(cell ?? '').trim() === '')) return []
+    const row = Object.fromEntries(names ? names.map((name, column) => [name, value[column]])
+      : Object.entries(value).map(([name, cell]) => [headerKey(name), cell]))
     const field = key => String(row[key] ?? '').trim()
     return { rowNum: index + 2, question: field('question'), type: field('type').toLowerCase() || 'mcq',
       choices: CHOICE_LABELS.map(letter => field(`choice_${letter.toLowerCase()}`)),
-      correct: field('correct'), category: field('category') }
-  }))
+      correct: field('correct'), category: field('category'), sourceCategory: String(row.category ?? '') }
+  }), true)
   return { rows: removeSourceQuestionNumbers(rows, errs, 2), errs }
 }
 
 export function questionImportPayload(rows) {
   return rows.map(row => ({
     question_text: row.question,
+    ...(row.bank ? { bank: row.bank } : {}),
     question_type: row.type,
     category: row.category,
     category_id: row.categoryId ?? null,
+    ...(row.sourceCategory != null ? { source_category: row.sourceCategory } : {}),
     choices: row.choices.flatMap((text, index) => text.trim() ? [{ text, is_correct: row.correctIdx === index }] : []),
     ...(row.type === 'identification' ? { correct_answer: row.identAnswer } : {}),
   }))

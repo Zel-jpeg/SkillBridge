@@ -12,7 +12,8 @@ import { useToast } from '../../context/ToastContext'
 //
 // Question types supported: mcq | truefalse | identification
 
-import { useState, useRef, useEffect } from 'react'
+import { categoryIndex, chooseCategory, rematchQuestions } from '../../utils/importCategories'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import api from '../../api/axios'
 import { useApi, invalidateCache } from '../useApi'
 import { authoringDraftKey, readAuthoringDraft, authoringDraftSignature, isRecoverableAuthoringDraft, questionHasContent, writeAuthoringDraft } from '../../utils/authoringDraft'
@@ -78,28 +79,42 @@ async function fetchCategorySuggestion(questionText) {
   }
 }
 
-export function useInstructorUpload() {
+function fromTemplate(q, index) {
+  const item = makeQuestion(nextQid(), q.question_type)
+  const options = q.question_type === 'truefalse'
+    ? ['true','false'].map(text => q.choices.find(c => c.text.toLowerCase() === text))
+    : q.choices
+  const key = options.findIndex(c => c?.is_correct)
+  const identification = q.question_type === 'identification'
+  return { ...item, text:q.question_text, categoryId:q.category_id, source:'template',
+    choices: identification ? item.choices : CHOICE_LABELS.map((_,i) => options[i]?.text || ''),
+    identAnswer: identification ? options[key]?.text || '' : '', correct: identification || key < 0 ? null : key,
+    expanded: index === 0 }
+}
+
+export function useInstructorUpload(template, editing = false) {
   const { showToast } = useToast()
-  const [draftKey] = useState(() => authoringDraftKey())
+  const [draftKey] = useState(() => template ? null : authoringDraftKey())
   const publishingRef = useRef(false)
   // ── Batches ───────────────────────────────────────────────────
   const { data: batchesData, loading: loadingBatches } = useApi('/api/instructor/batches/')
-  const batches = Array.isArray(batchesData) ? batchesData : []
+  const batches = (Array.isArray(batchesData) ? batchesData : []).filter(batch =>
+    !template || (batch.status === 'active' && (batch.program_id ?? null) === template.program_id))
 
   // Assessment metadata
-  const [title,           setTitle]           = useState('')
-  const [duration,        setDuration]        = useState('')
+  const [title,           setTitle]           = useState(template?.title ?? '')
+  const [duration,        setDuration]        = useState(template ? String(template.duration_minutes) : '')
   const [selectedBatchId, setSelectedBatchId] = useState(() => {
     const value = new URLSearchParams(window.location.search).get('batch_id')
     return value && /^\d+$/.test(value) ? Number(value) : null
   })
-  const [draftProgramId, setDraftProgramId] = useState('')
-  const [selectedFrameworkId, setSelectedFrameworkId] = useState(null)
+  const [draftProgramId, setDraftProgramId] = useState(template?.program_id || '')
+  const [selectedFrameworkId, setSelectedFrameworkId] = useState(template?.framework_id || null)
   const selectedBatch = batches.find(batch => batch.id === selectedBatchId)
   const programId = selectedBatch?.program_id || (!selectedBatchId ? draftProgramId : null)
   const frameworkId = selectedBatch?.framework_id || (programId ? selectedFrameworkId : null)
   const scoped = Boolean(programId)
-  const usesSharedCategories = Boolean(selectedBatch && !scoped)
+  const usesSharedCategories = Boolean((selectedBatch || template) && !scoped)
   const catalogUrl = frameworkId ? `/api/management/programs/${programId}/frameworks/${frameworkId}/authoring/` : null
   const { data: catalog, error: catalogError } = useApi(catalogUrl)
   const scopedFramework = catalog?.framework
@@ -156,7 +171,10 @@ export function useInstructorUpload() {
   }, [usesSharedCategories, sharedCategories, categories.length])
 
   // Questions
-  const [questions,    setQuestions]    = useState(() => [makeQuestion(nextQid(), 'mcq')])
+  const [draftQuestions, setQuestions] = useState(() => template ? template.questions.map(fromTemplate) : [makeQuestion(nextQid(), 'mcq')])
+  const scope = usesSharedCategories ? 'shared' : scopedFramework?.id ?? null
+  const questions = useMemo(() => rematchQuestions(draftQuestions, categoryIndex(categories, scope)),
+    [draftQuestions, categories, scope])
   const [questionMode, setQuestionMode] = useState('manual')
 
   // TF-IDF suggestions: { [qid]: 'SuggestedCategoryName' }
@@ -194,8 +212,10 @@ export function useInstructorUpload() {
   useEffect(() => {
     clearTimeout(saveTimer.current)
     pendingSave.current = null
-    if (published || draftBanner) return
-    const data = { title, duration, categories, questions, selectedBatchId, draftProgramId, selectedFrameworkId: frameworkId,
+    if (!draftKey || published || draftBanner) return
+    // Persist explicit choices even while the catalog is reloading. File matches
+    // are derived again from the authorized definitions during recovery.
+    const data = { title, duration, categories, questions: draftQuestions, selectedBatchId, draftProgramId, selectedFrameworkId: frameworkId,
       publicationStatus, isRequired, includeInCompetency, displayOrder, availableAt, dueAt }
     const pristine = usesSharedCategories ? pristineDraft.current : { ...pristineDraft.current, categories: EMPTY_CATEGORIES }
     if (authoringDraftSignature(data) === authoringDraftSignature(pristine)) {
@@ -212,7 +232,7 @@ export function useInstructorUpload() {
     pendingSave.current = () => writeAuthoringDraft(draftKey, data)
     saveTimer.current = setTimeout(save, 1000)
     return () => clearTimeout(saveTimer.current)
-  }, [title, duration, categories, questions, selectedBatchId, draftProgramId, frameworkId, publicationStatus,
+  }, [title, duration, categories, draftQuestions, selectedBatchId, draftProgramId, frameworkId, publicationStatus,
     isRequired, includeInCompetency, displayOrder, availableAt, dueAt, published, draftKey,
     draftBanner, needsLegacyDraftCheck, sharedCategories, usesSharedCategories])
 
@@ -325,7 +345,7 @@ export function useInstructorUpload() {
       cat = makeCategory(nextCid(), categoryName)
       setCategories(prev => [...prev, cat])
     }
-    setQuestions(prev => prev.map(q => q.id === qid ? { ...q, categoryId: cat.id } : q))
+    setQuestions(prev => prev.map(q => q.id === qid ? chooseCategory(q, cat.id, scope, 'accepted') : q))
     setErrors(e => ({ ...e, [`q_${qid}_categoryId`]: '', categories: '' }))
     dismissSuggestion(qid)
   }
@@ -369,7 +389,10 @@ export function useInstructorUpload() {
   }
 
   function updateQuestion(id, field, value) {
-    setQuestions(prev => prev.map(q => q.id === id ? { ...q, [field]: value } : q))
+    setQuestions(prev => prev.map(q => {
+      if (q.id !== id) return q
+      return field === 'categoryId' ? chooseCategory(q, value, scope) : { ...q, [field]: value }
+    }))
     setErrors(e => ({ ...e, [`q_${id}_${field}`]: '' }))
     // Trigger TF-IDF suggestion when question text changes
     if (field === 'text') {
@@ -401,19 +424,6 @@ export function useInstructorUpload() {
   function importUploadedQuestions(sourceRows) {
     if (!sourceRows.length) return
 
-    const uniqueCatNames = [...new Set(sourceRows.map(r => r.category).filter(Boolean))]
-    const updatedCategories = [...categories]
-    const catMap = new Map(updatedCategories.map(category => [category.name.toLowerCase(), category.id]))
-    uniqueCatNames.forEach(name => {
-      const key = name.toLowerCase()
-      if (!catMap.has(key) && usesSharedCategories) {
-        const newCat = makeCategory(nextCid(), name)
-        updatedCategories.push(newCat)
-        catMap.set(key, newCat.id)
-      }
-    })
-    if (usesSharedCategories) setCategories(updatedCategories)
-
     const newQuestions = sourceRows.map(r => ({
       id:          nextQid(),
       text:        r.question,
@@ -421,7 +431,12 @@ export function useInstructorUpload() {
       choices:     CHOICE_LABELS.map((_, index) => r.choices[index] || ''),
       correct:     r.correctIdx,
       identAnswer: r.identAnswer || '',
-      categoryId:  r.categoryId ?? catMap.get(r.category.toLowerCase()) ?? null,
+      categoryId:  r.categoryId,
+      sourceCategory: r.sourceCategory,
+      bank: r.bank,
+      sourceRow: r.rowNum,
+      categoryScope: r.categoryScope,
+      categoryOrigin: r.categoryOrigin,
       expanded:    false,
       source:      'upload',
     }))
@@ -440,16 +455,17 @@ export function useInstructorUpload() {
   // ── Validation ────────────────────────────────────────────────
   function validate() {
     const e = {}
+    if (selectedBatchId && !selectedBatch) e.batch_id = 'Choose an available batch before saving.'
     if (scoped && (!frameworkId || !catalog || catalogError)) e.categories = 'Choose an available program framework and load its categories first.'
     if (!title.trim()) e.title = 'Assessment title is required'
     if (publicationStatus === 'published' && !selectedBatchId) e.batch_id = 'Choose a batch before publishing'
     if (!/^\d+$/.test(String(displayOrder))) e.display_order = 'Enter a non-negative order'
     if (availableAt && dueAt && dueAt <= availableAt) e.due_at = 'Due time must be after availability time'
     if (!duration || isNaN(Number(duration)) || Number(duration) < 1) e.duration = 'Enter a valid duration in minutes'
-    if (publicationStatus === 'published' && categories.length === 0) e.categories = 'Add at least one skill category'
-    if (publicationStatus === 'published' && questions.length === 0) e.questions = 'Add at least one question'
+    if ((editing || publicationStatus === 'published') && categories.length === 0) e.categories = 'Add at least one skill category'
+    if ((editing || publicationStatus === 'published') && questions.length === 0) e.questions = 'Add at least one question'
 
-    if (publicationStatus === 'published') questions.forEach(q => {
+    if (editing || publicationStatus === 'published') questions.forEach(q => {
       if (!q.text.trim()) e[`q_${q.id}_text`] = 'Question text is required'
       if (!categories.some(category => category.id === q.categoryId)) e[`q_${q.id}_categoryId`] = 'Tag a skill category'
 
@@ -485,6 +501,7 @@ export function useInstructorUpload() {
     setCatalogConflict(null)
 
     const payload = {
+      ...(template ? {template:{id:template.id,revision:template.revision}} : {}),
       title:            title.trim(),
       batch_id:         selectedBatchId || undefined,
       ...(scoped ? { framework_id: frameworkId, framework_digest: scopedFramework?.digest } : {}),
@@ -497,12 +514,17 @@ export function useInstructorUpload() {
       due_at: dueAt ? `${dueAt}:00+08:00` : null,
       questions:        questions.map(q => {
         const categoryName = categories.find(c => c.id === q.categoryId)?.name || ''
+        const classification = {
+          ...(q.bank ? { bank: q.bank } : {}),
+          ...(scoped ? { category_id: q.categoryId } : { category: categoryName }),
+          ...(q.sourceCategory != null ? { source_category: q.sourceCategory } : {}),
+        }
 
         if (q.type === 'identification') {
           return {
             question_text:  q.text.trim(),
             question_type:  'identification',
-            ...(scoped ? { category_id: q.categoryId } : { category: categoryName }),
+            ...classification,
             choices:        [],
             correct_answer: q.identAnswer.trim(),
           }
@@ -512,7 +534,7 @@ export function useInstructorUpload() {
           return {
             question_text: q.text.trim(),
             question_type: 'truefalse',
-            ...(scoped ? { category_id: q.categoryId } : { category: categoryName }),
+            ...classification,
             choices: [
               { text: 'True',  is_correct: q.correct === 0 },
               { text: 'False', is_correct: q.correct === 1 },
@@ -524,7 +546,7 @@ export function useInstructorUpload() {
         return {
           question_text: q.text.trim(),
           question_type: 'mcq',
-          ...(scoped ? { category_id: q.categoryId } : { category: categoryName }),
+          ...classification,
           choices:       q.choices
             .map((c, i) => ({ text: c.trim(), is_correct: q.correct === i }))
             .filter(c => c.text),
@@ -533,6 +555,15 @@ export function useInstructorUpload() {
     }
 
     try {
+      if (editing) {
+        const { data } = await api.patch('/api/assessment-templates/'+template.id+'/', {
+          ...payload, revision:template.revision, action:'edit',
+        })
+        setPublishedId(data.revision)
+        setPublished(true)
+        showToast('Bank version ' + data.revision + ' saved.')
+        return
+      }
       const res = await api.post('/api/instructor/assessments/', payload)
       invalidateCache('/api/instructor/batches/')
       invalidateCache('/api/instructor/assessments/')
@@ -591,21 +622,41 @@ export function useInstructorUpload() {
   return {
     // Batches
     batches, loadingBatches, selectedBatchId, setSelectedBatchId: value => {
-      setSelectedBatchId(value); setSelectedFrameworkId(null)
+      if (template) {
+        const next = batches.find(b => b.id === value)?.framework_id || selectedFrameworkId || template.framework_id
+        setSelectedBatchId(value)
+        setSelectedFrameworkId(next)
+        if (next === frameworkId) return
+      } else {
+        setSelectedBatchId(value)
+        setSelectedFrameworkId(null)
+      }
       Object.keys(suggestionTimers.current).forEach(dismissSuggestion)
-      setQuestions(previous => previous.map(question => ({ ...question, categoryId: null })))
+      setQuestions(previous => previous.map(question => question.sourceCategory != null ? question : { ...question, categoryId: null }))
     },
     draftProgramId, setDraftProgramId: value => {
       setDraftProgramId(value); setSelectedFrameworkId(null)
       Object.keys(suggestionTimers.current).forEach(dismissSuggestion)
-      setQuestions(previous => previous.map(question => ({ ...question, categoryId: null })))
+      setQuestions(previous => previous.map(question => question.sourceCategory != null ? question : { ...question, categoryId: null }))
     },
     programId, frameworkId, scoped, scopedFramework, catalogError, catalogNeedsReload, categoryUrl, usesSharedCategories,
     refreshCatalog: () => catalogUrl && invalidateCache(catalogUrl),
+    applySkillCopies: ({ framework, category_map: mapping }) => {
+      if (framework.id !== frameworkId) {
+        setSelectedFrameworkId(framework.id)
+        // Only carry forward exact copies from the version the instructor reviewed.
+        setQuestions(previous => previous.map(row => {
+          if (row.sourceCategory != null && row.categoryScope !== frameworkId) return row
+          return { ...row, categoryId: mapping[row.categoryId] ?? null, categoryScope: framework.id }
+        }))
+      }
+      setCatalogConflict(null)
+      setErrors(previous => ({ ...previous, categories: '' }))
+    },
     chooseFramework: value => {
       if (value === frameworkId) return
       setSelectedFrameworkId(value)
-      setQuestions(previous => previous.map(question => ({ ...question, categoryId: null })))
+      setQuestions(previous => previous.map(question => question.sourceCategory != null ? question : { ...question, categoryId: null }))
     },
     // Metadata
     title, setTitle, duration, setDuration,

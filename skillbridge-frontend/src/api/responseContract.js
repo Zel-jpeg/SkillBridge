@@ -12,6 +12,10 @@ const competencyCategory = row => object(row) && id(row.id) && id(row.framework_
   typeof row.can_edit === 'boolean' && digest(row.digest)
 const assistanceCandidate = row => object(row) && id(row.id) && typeof row.name === 'string' &&
   Number.isFinite(row.similarity) && row.similarity >= 0 && row.similarity <= 1
+const categoryResult = data => object(data) && ['matched', 'ambiguous', 'no_match', 'empty_catalog', 'empty_text', 'unavailable'].includes(data.status) &&
+  Array.isArray(data.candidates) && data.candidates.length <= 3 && data.candidates.every(assistanceCandidate) &&
+  (data.status === 'matched' ? assistanceCandidate(data.suggested_category) && data.suggested_category.id === data.candidates[0]?.id : data.suggested_category === null)
+const importResults = rows => Array.isArray(rows) && rows.length > 0 && rows.length <= 50 && rows.every(categoryResult)
 const assistanceEnvelope = (data, path) => object(data) && data.method === 'saved-framework-tfidf-v1' &&
   id(data.framework_id) && data.framework_id === Number(path.match(/frameworks\/(\d+)/)?.[1]) && digest(data.framework_digest)
 const catalogPage = (data, row) => object(data) && Number.isSafeInteger(data.count) && data.count >= 0 && id(data.page) && id(data.page_size) && data.page_size <= 50 &&
@@ -32,21 +36,75 @@ const emailGroups = groups => Array.isArray(groups) && groups.every(group => obj
 
 // Check the envelopes consumed as collections/profiles before they reach React
 // or persistent caches. Download payloads intentionally use a different contract.
+const bankRef = row => object(row) && id(row.id) && id(row.revision)
+const bankSummary = row => bankRef(row) && ['program_id','framework_id','category_id','version'].every(key => id(row[key])) &&
+  ['question_text','program','framework','category','creator'].every(key => typeof row[key] === 'string') &&
+  ['mine','shared','archived','used','can_restore','needs_review'].every(key => typeof row[key] === 'boolean') &&
+  ['mcq','truefalse','identification'].includes(row.question_type)
+const bankPreview = row => bankSummary(row) && typeof row.correct_answer === 'string' && Array.isArray(row.choices) &&
+  row.choices.every(c => object(c) && typeof c.text === 'string' && typeof c.is_correct === 'boolean') &&
+  row.choices.filter(c => c.is_correct).length === 1 && row.choices.some(c => c.is_correct && c.text === row.correct_answer) &&
+  (row.question_type !== 'truefalse' || ['true','false'].every(t => row.choices.some(c => c.text.toLowerCase() === t)))
+
+const templateSummary = row => bankRef(row) && typeof row.title === 'string' && id(row.duration_minutes) &&
+  id(row.question_count) && typeof row.program === 'string' && typeof row.framework === 'string' &&
+  (row.program_id === null || id(row.program_id)) && (row.framework_id === null || id(row.framework_id)) &&
+  ['mine','archived','can_restore'].every(k => typeof row[k] === 'boolean') &&
+  Number.isSafeInteger(row.shared_revision) && row.shared_revision >= 0
+
+export const availabilityRow = row => object(row) && id(row.id) && id(row.partner_id) && digest(row.revision) &&
+  typeof row.partner === 'string' && typeof row.title === 'string' && Array.isArray(row.programs) &&
+  row.programs.every(code => typeof code === 'string') &&
+  ['slots', 'approved', 'suggested', 'remaining', 'available'].every(key => Number.isSafeInteger(row[key]) && row[key] >= 0) &&
+  ['archived', 'partner_archived', 'can_edit', 'can_archive', 'needs_review'].every(key => typeof row[key] === 'boolean') &&
+  (row.confirmed_at === null || typeof row.confirmed_at === 'string' && Number.isFinite(Date.parse(row.confirmed_at)))
+
 export function validateApiResponse(response) {
   const { data, config = {}, status } = response
   if (status === 204 || ['blob', 'arraybuffer', 'text'].includes(config.responseType)) return response
   const method = (config.method ?? 'get').toLowerCase()
   const path = (config.url ?? '').split('?')[0]
   let valid = object(data) || Array.isArray(data)
-  if (/^\/api\/management\/programs\/\d+\/frameworks\/\d+\/authoring\/$/.test(path)) {
+  if (/^\/api\/(?:admin|management\/programs\/\d+)\/partners\/\d+\/office\/$/.test(path)) {
+    valid = object(data) && digest(data.revision) && ['office_email', 'office_phone'].every(key =>
+      data[key] === null || typeof data[key] === 'string')
+  } else if (/^\/api\/management\/programs\/\d+\/availability\/$/.test(path)) {
+    valid = method === 'post' ? id(data?.saved) : catalogPage(data, availabilityRow) && typeof data.program === 'string'
+  } else if (['/api/question-bank/', '/api/assessment-templates/'].includes(path) && method === 'get' && new URLSearchParams(config.url.split('?')[1]).get('count_only') === '1') {
+    valid = Number.isSafeInteger(data?.pagination?.count) && data.pagination.count >= 0
+  } else if (path === '/api/assessment-templates/') {
+    valid = object(data) && Array.isArray(data.items) && id(data.page) && Number.isSafeInteger(data.total) &&
+      Number.isSafeInteger(data.available) && object(data.filters?.program) &&
+      data.items.every(row => templateSummary(row) && !('questions' in row))
+  } else if (/^\/api\/assessment-templates\/\d+\/$/.test(path)) {
+    valid = method === 'patch' ? bankRef(data) : templateSummary(data) &&
+      Array.isArray(data.history) && data.history.every(v => object(v) && id(v.revision) && id(v.question_count)) &&
+      Array.isArray(data.questions) && data.questions.length === data.question_count &&
+      data.questions.every(q => object(q) && typeof q.question_text === 'string' &&
+        ['mcq','truefalse','identification'].includes(q.question_type) && Array.isArray(q.choices) &&
+        q.choices.every(c => object(c) && typeof c.text === 'string' && typeof c.is_correct === 'boolean'))
+  } else if (path === '/api/question-bank/' && method === 'get') {
+    valid = object(data) && id(data.page) && Number.isSafeInteger(data.total) && data.total >= 0 &&
+      typeof data.admin === 'boolean' && object(data.filters) && Object.values(data.filters).every(group =>
+        object(group) && Object.values(group).every(v => typeof v === 'string')) &&
+      Array.isArray(data.items) && data.items.every(row => bankSummary(row) && !('choices' in row) && !('correct_answer' in row))
+  } else if (path === '/api/question-bank/preview/' || path === '/api/question-bank/') {
+    valid = object(data) && Array.isArray(data.items) && data.items.length > 0 &&
+      data.items.every(path.endsWith('/preview/') ? bankPreview : bankRef)
+  } else if (/^\/api\/question-bank\/\d+\/$/.test(path)) {
+    valid = bankRef(data)
+  } else if (/^\/api\/management\/programs\/\d+\/frameworks\/reuse\/$/.test(path)) {
+    valid = object(data) && frameworkRow(data.framework) && data.framework.program_id === Number(path.split('/')[4]) &&
+      object(data.category_map) && Object.entries(data.category_map).every(([key, value]) => id(Number(key)) && id(value))
+  } else if (/^\/api\/management\/programs\/\d+\/frameworks\/\d+\/authoring\/$/.test(path)) {
     valid = object(data) && frameworkRow(data.framework) && data.framework.id === Number(path.match(/frameworks\/(\d+)/)?.[1]) &&
       data.framework.program_id === Number(path.match(/programs\/(\d+)/)?.[1]) && Array.isArray(data.categories) &&
       data.categories.length === data.framework.category_count && data.categories.every(row => object(row) && id(row.id) &&
         row.framework_id === data.framework.id && typeof row.name === 'string' && typeof row.description === 'string' && Array.isArray(row.tags) && row.tags.every(tag => typeof tag === 'string'))
   } else if (/^\/api\/management\/programs\/\d+\/frameworks\/\d+\/assist\/category\/$/.test(path)) {
-    valid = assistanceEnvelope(data, path) && ['matched', 'ambiguous', 'no_match', 'empty_catalog', 'empty_text', 'unavailable'].includes(data.status) &&
-      Array.isArray(data.candidates) && data.candidates.length <= 3 && data.candidates.every(assistanceCandidate) &&
-      (data.status === 'matched' ? assistanceCandidate(data.suggested_category) && data.suggested_category.id === data.candidates[0]?.id : data.suggested_category === null)
+    valid = assistanceEnvelope(data, path) && (data.results === undefined ? categoryResult(data) : importResults(data.results))
+  } else if (path === '/api/categories/assist/import/') {
+    valid = object(data) && data.method === 'saved-framework-tfidf-v1' && importResults(data.results)
   } else if (/^\/api\/management\/programs\/\d+\/frameworks\/\d+\/assist\/tags\/$/.test(path)) {
     valid = assistanceEnvelope(data, path) && ['suggestions', 'no_suggestions', 'ambiguous', 'no_match', 'empty_catalog', 'empty_text', 'unavailable'].includes(data.status) &&
       ['saved_exact_name', 'saved_framework'].includes(data.source) && Array.isArray(data.suggested_tags) && data.suggested_tags.length <= 30 &&

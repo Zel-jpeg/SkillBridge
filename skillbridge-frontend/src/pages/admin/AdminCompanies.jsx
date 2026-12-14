@@ -1,3 +1,4 @@
+import AvailabilityReview from '../../components/AvailabilityReview'
 import { loadLeaflet, geocodeAddress as lookupAddress } from '../../utils/externalServices'
 import MapStatus from '../../components/MapStatus'
 import DataSection from '../../components/DataSection'
@@ -698,7 +699,9 @@ function ScopedCompanies({ scope, canCreate }) {
               {scoped.length} {scoped.length === 1 ? 'partner' : 'partners'} · {positionCount} {positionCount === 1 ? 'position' : 'positions'} · {totalSlots} active configured {totalSlots === 1 ? 'slot' : 'slots'}
             </p></DataSection>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {canCreate ? <AvailabilityReview programId={scope.program} /> :
+              <p className="text-xs text-gray-600 dark:text-gray-300">Choose an active program to review availability.</p>}
             <button disabled={!canCreate} title={!canCreate ? "Choose an active program to add a partner" : undefined} onClick={() => setShowAddCompany(true)}
               className="flex cursor-pointer items-center gap-1.5 px-4 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50">
               <span className="text-base leading-none">+</span> Add Partner

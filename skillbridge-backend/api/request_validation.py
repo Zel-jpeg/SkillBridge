@@ -32,6 +32,10 @@ def parse_question_fields(data, *, partial=False):
     if not isinstance(data, dict):
         raise ValueError('Each question must be an object.')
     result = dict(data)
+    if 'source_category' in result:
+        label = result['source_category']
+        if not isinstance(label, str) or len(label) > 500 or '\x00' in label:
+            raise ValueError('The file category must be text of at most 500 characters.')
     for field in ('question_text', 'category', 'correct_answer'):
         if not partial or field in result:
             if not isinstance(result.get(field, ''), str):

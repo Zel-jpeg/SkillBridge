@@ -65,6 +65,30 @@ for index in range(12):
     if index == 0:
         for number in range(10):
             Program.objects.create(institute=institute, code=f'P{number}', name=f'Synthetic Program {number:02}')
+if os.environ.get('SB_ORGANIZATION_SCENARIO') == 'placement-board':
+    from django.utils import timezone
+    from api.models import Company, Position, InstructorAssignment
+    program = Program.objects.get(code='P0')
+    peer = User.objects.get(email='candidate-0@example.invalid')
+    for person, label in [(owner, 'Mine'), (peer, 'Other')]:
+        InstructorAssignment.objects.create(instructor=person, program=program)
+        cohort = Batch.objects.create(name=label, program=program, institute=program.institute, instructor=person)
+        for i in range(11 if person == owner else 1):
+            learner = User.objects.create_user(f'{label}{i}@example.invalid', name=f'{label} Student {i:02}',
+                                               role='student', school_id=f'{label}-{i}', is_approved=True)
+            BatchEnrollment.objects.create(student=learner, batch=cohort)
+    for i in range(10):
+        company = Company.objects.create(name=f'Partner {i}', address={'city': 'Panabo'})
+        opening = Position.objects.create(company=company, title=f'Opening {i}', slots_available=2,
+                                          eligibility_configured_at=timezone.now())
+        opening.eligible_programs.add(program if i != 9 else Program.objects.get(code='P1'))
+    from types import SimpleNamespace
+    from api.tests import OJTPlacementAPITests
+    ranked = SimpleNamespace()
+    OJTPlacementAPITests.setUp(ranked)
+    Batch.objects.filter(pk=ranked.batch.pk).update(instructor=owner)
+    User.objects.filter(pk__in=[ranked.student_one.pk, ranked.student_two.pk]).update(is_approved=True)
+    (OUT / 'board.json').write_text(json.dumps([program.institute_id, program.id]))
 if os.environ.get('SB_ORGANIZATION_SCENARIO') == 'program-batches':
     user = User.objects.create_user('program-learner@dnsc.edu.ph', role='student', name='Synthetic Program Learner')
     identities['program_student'] = {'token': str(AccessToken.for_user(user)),

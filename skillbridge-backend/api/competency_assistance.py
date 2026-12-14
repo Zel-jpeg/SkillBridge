@@ -4,12 +4,12 @@ import unicodedata
 
 from django.shortcuts import get_object_or_404
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .competencies import context, current_framework, fields, framework_payload, shared_skill_rows, staff, text
-from .models import Institute
+from .models import Institute, SkillCategory
 from .recommendation_nlp import normalize_tags
 
 POLICY = 'saved-framework-tfidf-v1'
@@ -113,41 +113,70 @@ def document(category, *, include_tags):
 
 
 def rank(query, categories, *, include_tags=True):
+    return rank_many([query], categories, include_tags=include_tags)[0]
+
+
+def rank_many(queries, categories, *, include_tags=True):
+    """Fit only the authorized definitions once, never the uploaded questions."""
+    def abstain(status):
+        return [{'status': 'empty_text' if categories and not query.strip() else status,
+                 'suggested_category': None, 'candidates': []} for query in queries]
+
     if not categories:
-        return {'status': 'empty_catalog', 'suggested_category': None, 'candidates': []}
-    if not query.strip():
-        return {'status': 'empty_text', 'suggested_category': None, 'candidates': []}
-    # No global domain vocabulary, course-name inference or learned grading.
+        return abstain('empty_catalog')
+    if not any(query.strip() for query in queries):
+        return abstain('empty_text')
     try:
         from sklearn.feature_extraction.text import TfidfVectorizer
         from sklearn.metrics.pairwise import cosine_similarity
     except ImportError:
-        return {'status': 'unavailable', 'suggested_category': None, 'candidates': []}
+        return abstain('unavailable')
     try:
         vectorizer = TfidfVectorizer(stop_words='english', strip_accents='unicode', ngram_range=(1, 2), max_features=6000)
         docs = [document(category, include_tags=include_tags) for category in categories]
         matrix = vectorizer.fit_transform(docs)
-        query_vector = vectorizer.transform([query])
-        similarities = cosine_similarity(query_vector, matrix)[0]
+        scores = cosine_similarity(vectorizer.transform(queries), matrix)
         informative = set(vectorizer.get_feature_names_out())
-        query_terms = tokens(query) & informative
-        ranked = []
-        for category, doc, score in zip(categories, docs, similarities):
-            overlap = query_terms & tokens(doc)
-            name_terms = tokens(category.name) & informative
-            explicit_name = bool(name_terms) and name_terms <= query_terms
-            if float(score) >= MIN_SIMILARITY and (len(overlap) >= 2 or explicit_name):
-                ranked.append({'id': category.id, 'name': category.name, 'similarity': round(float(score), 6)})
-        ranked.sort(key=lambda item: (-item['similarity'], item['id']))
-        candidates = ranked[:3]
-        if not candidates:
-            return {'status': 'no_match', 'suggested_category': None, 'candidates': []}
-        ambiguous = len(candidates) > 1 and candidates[0]['similarity'] - candidates[1]['similarity'] < MIN_MARGIN
-        return {'status': 'ambiguous' if ambiguous else 'matched',
-                'suggested_category': None if ambiguous else candidates[0], 'candidates': candidates}
     except ValueError:
-        # Empty vocabulary/all stop words is a normal abstention case.
+        return abstain('no_match')
+    return [_rank_result(query, categories, docs, informative, row) for query, row in zip(queries, scores)]
+
+
+def _rank_result(query, categories, docs, informative, similarities):
+    if not query.strip():
+        return {'status': 'empty_text', 'suggested_category': None, 'candidates': []}
+    query_terms = tokens(query) & informative
+    ranked = []
+    for category, doc, score in zip(categories, docs, similarities):
+        overlap = query_terms & tokens(doc)
+        name_terms = tokens(category.name) & informative
+        explicit_name = bool(name_terms) and name_terms <= query_terms
+        if float(score) >= MIN_SIMILARITY and (len(overlap) >= 2 or explicit_name):
+            ranked.append({'id': category.id, 'name': category.name, 'similarity': round(float(score), 6)})
+    ranked.sort(key=lambda item: (-item['similarity'], item['id']))
+    candidates = ranked[:3]
+    if not candidates:
         return {'status': 'no_match', 'suggested_category': None, 'candidates': []}
+    ambiguous = len(candidates) > 1 and candidates[0]['similarity'] - candidates[1]['similarity'] < MIN_MARGIN
+    return {'status': 'ambiguous' if ambiguous else 'matched',
+            'suggested_category': None if ambiguous else candidates[0], 'candidates': candidates}
+
+
+def import_suggestions(data, categories):
+    fields(data, ['question_texts'], ['question_texts'])
+    queries = data['question_texts']
+    if not isinstance(queries, list) or not 1 <= len(queries) <= 50:
+        raise ValidationError({'error': 'Send 1 to 50 question texts at a time.'})
+    queries = [text(value, 'question_texts', 4000, blank=True) for value in queries]
+    return {'results': rank_many(queries, categories), 'method': POLICY}
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def assist_shared_import(request):
+    staff(request.user)
+    categories = list(SkillCategory.objects.filter(framework__isnull=True).order_by('id'))
+    return Response(import_suggestions(request.data, categories))
 
 
 @api_view(['POST'])
@@ -155,10 +184,14 @@ def rank(query, categories, *, include_tags=True):
 def assist_category(request, program_id, framework_id):
     program = context(request.user, program_id)
     framework = current_framework(request.user, program, framework_id)
-    fields(request.data, ['question_text'], ['question_text'])
-    query = text(request.data['question_text'], 'question_text', 4000, blank=True)
     categories = sorted(framework.categories.all(), key=lambda category: category.id)
-    return Response({**rank(query, categories), 'method': POLICY, 'framework_id': framework.id,
+    if isinstance(request.data, dict) and 'question_texts' in request.data:
+        result = import_suggestions(request.data, categories)
+    else:
+        fields(request.data, ['question_text'], ['question_text'])
+        query = text(request.data['question_text'], 'question_text', 4000, blank=True)
+        result = {**rank(query, categories), 'method': POLICY}
+    return Response({**result, 'framework_id': framework.id,
                      'framework_digest': framework_payload(framework, request.user)['digest']})
 
 

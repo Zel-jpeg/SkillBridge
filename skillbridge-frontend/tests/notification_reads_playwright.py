@@ -61,9 +61,9 @@ def email_replay(page, fixture, bell):
     fixture.email_progress = [delivered]
     refresh(page, url)
     expect(toast).to_have_count(0)
-    expect(page.locator('.sb-notification-badge')).to_have_text('1')
+    expect(bell).to_have_accessible_name(re.compile('0 unread, 1 unread reminder'))
     bell.click()
-    page.get_by_role('button', name='Mark all as read').click()
+    page.get_by_role('button', name='Mark reminders read').click()
     page.keyboard.press('Escape')
     fixture.email_progress = [{**delivered, 'batch_name': 'Renamed batch'}]
     restart_session(page, expired=True)
@@ -83,21 +83,24 @@ with sync_playwright() as p:
     browser = p.chromium.launch(channel='chrome', headless=True)
     for role in ['student', 'instructor', 'admin']:
         fixture = StudentFixture(browser) if role == 'student' else StaffFixture(browser, role)
+        fixture.context.route('**/api/auth/sign-out/', lambda route: route.fulfill(status=204))
         if role == 'student':
-            fixture.context.route('**/api/auth/sign-out/', lambda route: route.fulfill(status=204))
             page, panel, bell = fixture.open()
             destination = '/student/results'
             title = 'OJT placement approved'
         else:
-            page = fixture.open()
+            # Use the analytics fixture, not the separate admin dashboard projection.
+            page = fixture.page
+            page.goto(BASE + f'/{role}/notifications', wait_until='networkidle')
             bell = page.get_by_role('button', name=re.compile('^Open notifications'))
             bell.click()
             panel = page.get_by_role('region', name='Notifications', exact=True)
             destination = f'/{role}/reports?tab=placements&group=awaiting'
             title = 'Placement review'
         total = panel.locator('button[aria-haspopup="dialog"]').count()
-        expect(page.locator('.sb-notification-badge')).to_have_text(str(total))
-        expect(page.locator('.sb-notification-badge')).to_have_class(re.compile('--danger'))
+        expect(page.locator('.sb-notification-badge')).to_have_count(0)
+        expect(bell).to_have_accessible_name(re.compile(f'0 unread, {total} unread reminder'))
+        expect(panel.locator('.sb-notification-icon--danger').first).to_be_visible()
         problem_icon = panel.locator('.sb-notification-icon--danger').first
         assert problem_icon.locator('svg').evaluate('(el)=>getComputedStyle(el).stroke') == problem_icon.evaluate('(el)=>getComputedStyle(el).color')
         notice = panel.locator('button[aria-haspopup="dialog"]').filter(has_text=title)
@@ -106,16 +109,16 @@ with sync_playwright() as p:
         page.get_by_role('dialog', name=title, exact=True).get_by_role('link', name='View related page').click()
         expect(page).to_have_url(BASE+destination)
         expect(page.get_by_role('button', name='Reload page', exact=True)).to_have_count(0)
-        expect(page.locator('.sb-notification-badge')).to_have_text(str(total-1))
+        expect(bell).to_have_accessible_name(re.compile(f'0 unread, {total-1} unread reminder'))
         bell.click()
         expect(panel.locator('button[aria-haspopup="dialog"]').filter(has_text=title)).to_contain_text('Read')
         page.reload(wait_until='networkidle')
-        expect(page.locator('.sb-notification-badge')).to_have_text(str(total-1))
+        expect(bell).to_have_accessible_name(re.compile(f'0 unread, {total-1} unread reminder'))
         bell.click()
-        panel.get_by_role('button', name='Mark all as read').click()
+        panel.get_by_role('button', name='Mark reminders read').click()
         expect(page.locator('.sb-notification-badge')).to_have_count(0)
         expect(panel.locator('button[aria-haspopup="dialog"]')).to_have_count(total)
-        expect(panel.get_by_role('button', name='Mark all as read')).to_be_disabled()
+        expect(panel.get_by_role('button', name='Mark reminders read')).to_be_disabled()
         page.reload(wait_until='networkidle')
         expect(page.locator('.sb-notification-badge')).to_have_count(0)
         bell.click()
@@ -126,7 +129,7 @@ with sync_playwright() as p:
         page.keyboard.press('Escape')
         for expired in [False, True]:
             restart_session(page, expired=expired)
-            expect(bell).to_have_attribute('aria-label', re.compile(r'0 unread'))
+            expect(bell).to_have_attribute('aria-label', re.compile(r'0 unread, 0 unread reminder'))
             expect(page.locator('.sb-notification-badge')).to_have_count(0)
         if role != 'student':
             email_replay(page, fixture, bell)
@@ -135,18 +138,19 @@ with sync_playwright() as p:
             fixture.profile['placement'] = {**fixture.profile['placement'], 'id': 6, 'company': {'name': 'New Example Company'}}
             fixture.refresh('/api/students/me/')
             expect(panel.locator('button[aria-haspopup="dialog"]').filter(has_text='New Example Company')).to_be_visible()
-            expect(page.locator('.sb-notification-badge')).to_have_text('1')
-            expect(page.locator('.sb-notification-badge')).to_have_class(re.compile('--success'))
+            expect(bell).to_have_accessible_name(re.compile('0 unread, 1 unread reminder'))
+            expect(panel.locator('button[aria-haspopup="dialog"]').filter(has_text='New Example Company')).to_have_class(re.compile('--success'))
             # A second tab reads the new update; the first tab reconciles storage.
             second = fixture.context.new_page()
             second.goto(BASE+'/student/profile', wait_until='networkidle')
             second.get_by_role('button', name=re.compile('^Open notifications')).click()
-            second.get_by_role('button', name='Mark all as read').click()
+            second.get_by_role('button', name='Mark reminders read').click()
             expect(page.locator('.sb-notification-badge')).to_have_count(0)
+            expect(bell).to_have_accessible_name(re.compile('0 unread, 0 unread reminder'))
             second.close()
             # Display-clock deadline escalation creates fresh unread warnings.
             page.clock.fast_forward(86_400_001)
-            expect(page.locator('.sb-notification-badge')).not_to_have_count(0)
+            expect(bell).to_have_accessible_name(re.compile(r'0 unread, [1-9]\d* unread reminder'))
         for width, height in [(320,568),(768,1024),(1440,900),(812,375)]:
             for dark in [False, True]:
                 page.set_viewport_size({'width':width,'height':height})

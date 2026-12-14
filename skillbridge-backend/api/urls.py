@@ -1,5 +1,6 @@
 from django.urls import path
 from .placement_drafts import placement_draft
+from .placement_board import board_decision
 from .admin_accounts import admin_account_detail
 from .student_records import previously_unenrolled, archived_student_history
 from .cycle_lifecycle import catalog_archive, batch_closeout, student_history, confirm_profile, transfer_student
@@ -22,6 +23,7 @@ from . import instructor_assignments
 from . import competencies
 from . import competency_assistance
 from . import coordinator_catalog
+from . import partner_availability
 from .authoring_scope import authoring_catalog
 from .email_views import enrollment_emails, email_progress, brevo_event
 from .activity import activity_history, sign_out
@@ -29,7 +31,14 @@ from .account_views import account_action, forgot_password, request_admin_recove
 from .notifications import notification_history, update_notification
 from .announcements import announcements, announcement_detail
 
+from . import question_bank, assessment_templates
+
 urlpatterns = [
+    path('assessment-templates/', assessment_templates.templates, name='assessment_templates'),
+    path('assessment-templates/<int:pk>/', assessment_templates.template_detail, name='assessment_template_detail'),
+    path('question-bank/', question_bank.bank, name='question_bank'),
+    path('question-bank/preview/', question_bank.preview, name='question_bank_preview'),
+    path('question-bank/<int:pk>/', question_bank.change, name='question_bank_change'),
     path('auth/account-action/', account_action, name='account_action'),
     path('auth/forgot-password/', forgot_password, name='forgot_password'),
     path('auth/admin-recovery/verify/', request_admin_recovery_verification, name='verify_admin_recovery'),
@@ -42,6 +51,9 @@ urlpatterns = [
     path('notifications/read-state/', update_notification, name='update_all_notifications'),
     path('notifications/<int:notification_id>/read-state/', update_notification, name='update_notification'),
     path('realtime/session/', realtime_session, name='realtime_session'),
+    path('management/programs/<int:program_id>/availability/', partner_availability.availability, name='partner_availability'),
+    path('management/programs/<int:program_id>/partners/<int:company_id>/office/', partner_availability.office, name='partner_office'),
+    path('admin/partners/<int:company_id>/office/', partner_availability.office, name='admin_partner_office'),
     path('management/programs/<int:program_id>/partner-options/', coordinator_catalog.partner_options, name='coordinator_partner_options'),
     path('management/programs/<int:program_id>/partners/', coordinator_catalog.partners, name='coordinator_partners'),
     path('management/programs/<int:program_id>/partners/<int:company_id>/', coordinator_catalog.partner_detail, name='coordinator_partner_detail'),
@@ -60,6 +72,7 @@ urlpatterns = [
     path('management/institutes/<int:institute_id>/skills/<int:skill_id>/', competencies.institute_skills, name='institute_skill_detail'),
     path('management/competency-programs/<int:program_id>/', competencies.catalog_programs, name='competency_program_detail'),
     path('management/programs/<int:program_id>/frameworks/', competencies.frameworks, name='program_frameworks'),
+    path('management/programs/<int:program_id>/frameworks/reuse/', competencies.reuse_institute_skills, name='reuse_institute_skills'),
     path('management/programs/<int:program_id>/frameworks/<int:framework_id>/', competencies.framework_detail, name='framework_detail'),
     path('management/programs/<int:program_id>/frameworks/<int:framework_id>/revisions/', competencies.category_revision, name='framework_skill_addition'),
     path('management/programs/<int:program_id>/frameworks/<int:framework_id>/categories/', competencies.framework_categories, name='framework_categories'),
@@ -119,6 +132,7 @@ urlpatterns = [
     # ── Skill Categories (shared) ─────────────────────────────────────────────
     path('categories/',               views.categories,              name='categories'),
     path('categories/suggest/',       views.suggest_category_view,   name='suggest_category'),
+    path('categories/assist/import/', competency_assistance.assist_shared_import, name='shared_import_assistance'),
     path('tags/suggest/',             views.suggest_tags_view,       name='suggest_tags'),
 
     # ── Instructor — Batches ──────────────────────────────────────────────────
@@ -185,6 +199,7 @@ urlpatterns = [
     path('placements/reports/',       views.placement_reports,       name='placement_reports'),
     path('placements/',               views.placement_history,       name='placement_history'),
     path('placements/draft/',         placement_draft, name='placement_draft'),
+    path('placements/board/',         board_decision, name='placement_board'),
     path('placements/approve/',       views.placement_approve,       name='placement_approve'),
     path('placements/remove/',        views.placement_remove,        name='placement_remove'),
     path('placements/reject/',        views.placement_reject,        name='placement_reject'),

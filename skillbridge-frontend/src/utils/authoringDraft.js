@@ -20,6 +20,7 @@ export function authoringDraftSignature(draft) {
       text: q.text, type: q.type, choices: q.choices, correct: q.correct ?? null,
       identAnswer: q.identAnswer,
       category: draft.categories.find(c => c.id === q.categoryId)?.name ?? null,
+      sourceCategory: q.sourceCategory,
     })),
   })
 }
@@ -46,7 +47,7 @@ export function writeAuthoringDraft(key, draft, storage = globalThis.localStorag
   if (!key || key !== authoringDraftKey(storage)) return null
   try {
     const savedAt = Date.now()
-    storage.setItem(key, JSON.stringify({ ...draft, version: 2, hasUserChanges: true, savedAt }))
+    storage.setItem(key, JSON.stringify({ ...draft, questions: draft.questions.filter(q => !q.bank), version: 2, hasUserChanges: true, savedAt }))
     return savedAt
   } catch { return null }
 }
@@ -61,6 +62,7 @@ export function readAuthoringDraft(key, storage = globalThis.localStorage) {
       (draft.publicationStatus != null && !['draft', 'published', 'closed'].includes(draft.publicationStatus))) return null
     if (draft.categories.some(c => !Number.isSafeInteger(c?.id) || typeof c?.name !== 'string') ||
       draft.questions.some(q => !Number.isSafeInteger(q?.id) || typeof q?.text !== 'string' ||
+        (q.sourceCategory != null && typeof q.sourceCategory !== 'string') ||
         !['mcq', 'truefalse', 'identification'].includes(q?.type) || !Array.isArray(q?.choices) ||
         q.choices.some(choice => typeof choice !== 'string') || typeof q?.identAnswer !== 'string')) return null
     return draft

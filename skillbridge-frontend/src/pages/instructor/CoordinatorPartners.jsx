@@ -1,3 +1,4 @@
+import AvailabilityReview from '../../components/AvailabilityReview'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import api from '../../api/axios'
@@ -152,7 +153,8 @@ function Workspace({ program, scopeVersion, scopeCurrent }) {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div><h2 className="break-words text-base font-bold">{program.institute_code} · {program.name}</h2><p className="mt-2 text-gray-500 dark:text-gray-400">Assigned coordinators can edit this program’s partners and openings. Changes to shared entries appear in their other program views.</p></div>
         <div className="flex flex-wrap gap-2"><button type="button" className={primary} onClick={() => { setRecovery(null); setEditor({ kind: 'partner', key: Date.now() }) }}>Add partner</button>
-          <button type="button" className={button} onClick={() => setReuse(true)}>Reuse existing partner</button></div>
+          <button type="button" className={button} onClick={() => setReuse(true)}>Reuse existing partner</button>
+          <AvailabilityReview programId={program.id} /></div>
       </div>
       {notice && <p role="status" className="mt-4 text-green-800 dark:text-green-300">{notice}</p>}
       {error && <p role="alert" className="mt-4 text-rose-700 dark:text-rose-300">{error}</p>}
@@ -168,7 +170,7 @@ function Workspace({ program, scopeVersion, scopeCurrent }) {
         <div className={`grid gap-4 ${view === 'grid' ? 'lg:grid-cols-2' : ''}`}>
           {data?.results.map(raw => {
             const company = coordinatorCompanyCard(raw)
-            return <CompanyCollectionCard key={company.id} company={company} view={view} expanded={expanded}
+            return <CompanyCollectionCard key={company.id} company={company} officeProgramId={program.id} view={view} expanded={expanded}
               showNlpPreview={false}
               onTogglePosition={key => setExpanded(previous => companyDisclosures(previous, { type: 'toggle', key }))}
               onEditCompany={row => open('partner', row)}

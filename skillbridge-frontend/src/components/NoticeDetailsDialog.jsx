@@ -1,3 +1,6 @@
+import { useEffect, useRef } from 'react'
+import { updateNotice } from '../api/notificationInbox'
+import { useToast } from '../context/ToastContext'
 import { Link } from 'react-router-dom'
 import DialogShell from './DialogShell'
 import { BellIcon, ChevronRightIcon } from './Icons'
@@ -13,6 +16,18 @@ export default function NoticeDetailsDialog({ notice, announcement, announcement
   const url = id && !announcement ? `/api/announcements/${id}/` : null
   const { data, error, errorStatus } = useApi(url)
   const item = announcement || (![401, 403, 404].includes(errorStatus) ? data : null)
+  const { showToast } = useToast()
+  const opened = useRef(null)
+  const delivery = item?.notification_id
+  useEffect(() => {
+    // Bell and History already handle their own opens. A refresh of the same
+    // dialog must never undo a subsequent "Mark unread" in another tab.
+    if (notice || !delivery || opened.current === delivery) return
+    opened.current = delivery
+    updateNotice('open', { id: delivery }).catch(() =>
+      showToast('Could not mark the announcement as read. Try again in Notifications.', 'error'))
+  }, [notice, delivery, showToast])
+
   const related = !linkedAnnouncement && destination
   const message = item?.message || notice?.message
   const title = item?.title || notice?.title || 'Announcement'

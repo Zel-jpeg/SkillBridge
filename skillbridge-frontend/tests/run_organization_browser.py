@@ -22,6 +22,8 @@ env = {**os.environ, 'PYTHON_DOTENV_DISABLED': '1', 'PYTHONIOENCODING': 'utf-8',
        'DASHBOARD_TEST_URL': f'http://127.0.0.1:{frontend_port}',
        'SKELETON_BASE': f'http://127.0.0.1:{frontend_port}',
        'TOAST_TEST_BASE': f'http://127.0.0.1:{frontend_port}'}
+if '--placement-board' in sys.argv:
+    env['SB_ORGANIZATION_SCENARIO'] = 'placement-board'
 if '--program-batches' in sys.argv or '--dynamic-profiles' in sys.argv:
     env['SB_ORGANIZATION_SCENARIO'] = 'program-batches'
 if '--general-text' in sys.argv:
@@ -79,6 +81,8 @@ try:
             raise RuntimeError('Owned server did not become ready')
     with (OUT / 'browser.txt').open('w', encoding='utf-8') as log:
         script = 'instructor_assignments_playwright.py' if '--assignments' in sys.argv else 'organization_playwright.py'
+        if '--placement-board' in sys.argv:
+            script = 'placement_board_playwright.py'
         if '--program-batches' in sys.argv:
             script = 'program_batches_playwright.py'
         if '--dynamic-profiles' in sys.argv:
@@ -133,7 +137,14 @@ try:
 finally:
     for process in processes:
         if process.poll() is None:
-            subprocess.run(['taskkill.exe', '/PID', str(process.pid), '/T', '/F'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+            # The API runs with use_reloader=False, so we own its only process.
+            # Use the saved process handle when the Windows process tree tool is unavailable.
+            if process is processes[0]:
+                process.terminate()
+            else:
+                subprocess.run(['taskkill.exe', '/PID', str(process.pid), '/T', '/F'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+                if process.poll() is None:
+                    process.terminate()
             process.wait(timeout=10)
     for log in logs:
         log.close()

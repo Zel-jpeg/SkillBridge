@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import CompanyImage from '../CompanyImage'
+import PartnerOffice from '../PartnerOffice'
 import NlpTextPreview from '../NlpTextPreview'
 import { ArchiveIcon, ChevronDown, PencilIcon, PinIcon, PlusIcon, RefreshIcon, TrashIcon } from '../Icons'
 import { companyLocation, positionDisclosureKey } from '../../utils/companyCollection'
@@ -51,7 +52,7 @@ function PositionSummary({ company, position, expanded, onToggle, onEdit, onDele
   </section>
 }
 
-export default function CompanyCollectionCard({ company, view = 'grid', expanded, onTogglePosition, onEditCompany, onDeleteCompany, onEditPosition, onDeletePosition, onAddPosition, onArchive, showNlpPreview = true }) {
+export default function CompanyCollectionCard({ company, officeProgramId, view = 'grid', expanded, onTogglePosition, onEditCompany, onDeleteCompany, onEditPosition, onDeletePosition, onAddPosition, onArchive, showNlpPreview = true }) {
   const id = useId()
   const totalSlots = company.archived_at ? 0 : company.positions.filter(position => !position.archived_at).reduce((sum, position) => sum + position.slots, 0)
   const hasAddress = company.address && company.address !== 'No address set'
@@ -68,6 +69,7 @@ export default function CompanyCollectionCard({ company, view = 'grid', expanded
         </div>
       </div>
       {hasAddress ? <details className="mt-3 text-xs text-gray-500 dark:text-gray-400"><summary aria-label={`Full address for ${company.name}`} className="w-fit max-w-full cursor-pointer rounded-md leading-5 marker:text-gray-400 focus-visible:outline-2 focus-visible:outline-green-600"><span className="ml-1 inline-flex max-w-full items-start gap-1.5 align-top">{company.lat != null && company.lng != null && <span aria-hidden="true" className="mt-1 shrink-0 text-green-700 dark:text-green-400"><PinIcon size={12} /></span>}<span className="break-words">{companyLocation(company)}</span></span></summary><p className="mt-2 break-words rounded-lg bg-gray-50 px-3 py-2 leading-5 dark:bg-gray-800">{company.address}</p></details> : <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">No address set</p>}
+      {company.can_edit !== false && <PartnerOffice company={company} programId={officeProgramId} />}
     </header>
     <div className="space-y-3 p-4 sm:p-5">{company.positions.length ? company.positions.map(position => { const key = positionDisclosureKey(company.id, position.id); return <PositionSummary key={position.id} company={company} position={position} expanded={expanded.has(key)} onToggle={() => onTogglePosition(key)} onEdit={onEditPosition} onDelete={onDeletePosition} onArchive={onArchive} showNlpPreview={showNlpPreview} /> }) : <p className="rounded-xl bg-gray-50 px-3 py-5 text-center text-xs text-gray-500 dark:bg-gray-950/30 dark:text-gray-400">No positions yet. Add a position to configure slots and requirements.</p>}</div>
     <footer className="col-span-2 border-t border-gray-100 px-4 py-3 sm:px-5 dark:border-gray-800"><button type="button" aria-label={`Add position to ${company.name}`} disabled={Boolean(company.archived_at)} onClick={() => onAddPosition(company)} className="flex min-h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-gray-300 px-3 py-2 text-xs font-semibold text-green-800 hover:border-green-400 hover:bg-green-50 focus-visible:outline-2 focus-visible:outline-green-600 dark:border-gray-700 dark:text-green-300 dark:hover:border-green-700 dark:hover:bg-green-950"><PlusIcon size={14} />Add Position</button></footer>

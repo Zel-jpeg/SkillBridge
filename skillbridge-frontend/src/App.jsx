@@ -27,6 +27,7 @@ const InstructorDashboard = lazy(() => import('./pages/instructor/InstructorDash
 const InstructorUpload = lazy(() => import('./pages/instructor/InstructorUpload'))
 const EnrolledStudents = lazy(() => import('./pages/instructor/EnrolledStudents'))
 const InstructorPending = lazy(() => import('./pages/instructor/InstructorPending'))
+const QuestionBank = lazy(() => import('./components/assessment/QuestionBank'))
 const InstructorAssessments = lazy(() => import('./pages/instructor/InstructorAssessments'))
 const AssessmentArchives = lazy(() => import('./pages/assessments/AssessmentArchives'))
 const InstructorCompanies = lazy(() => import('./pages/instructor/InstructorCompanies'))
@@ -123,6 +124,7 @@ function App() {
         <Route path="/instructor/reports" element={<Page><ReportsAnalytics role="instructor" /></Page>} />
         <Route path="/instructor/students" element={<Page><EnrolledStudents /></Page>} />
         <Route path="/instructor/competencies" element={<Page><CompetencyCatalog /></Page>} />
+        <Route path="/instructor/question-bank" element={<Page><QuestionBank role="instructor" /></Page>} />
         <Route path="/instructor/assessments" element={<Page><InstructorAssessments /></Page>} />
         <Route path="/instructor/retake-requests" element={<Page><RetakeRequests /></Page>} />
         <Route path="/instructor/assessments/archives" element={<Page><AssessmentArchives role="instructor" /></Page>} />
@@ -142,6 +144,7 @@ function App() {
         <Route path="/admin/companies" element={<Page><AdminCompanies /></Page>} />
         <Route path="/admin/placements" element={<Page><AdminPlacements /></Page>} />
         <Route path="/admin/users" element={<Page><AdminUsers /></Page>} />
+        <Route path="/admin/question-bank" element={<Page><QuestionBank role="admin" /></Page>} />
         <Route path="/admin/assessments" element={<Page><AdminAssessments /></Page>} />
         <Route path="/admin/retake-requests" element={<Page><RetakeRequests /></Page>} />
         <Route path="/admin/assessments/archives" element={<Page><AssessmentArchives role="admin" /></Page>} />

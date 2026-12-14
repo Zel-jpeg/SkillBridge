@@ -1,0 +1,29 @@
+.sb-import-preview { container-type: inline-size; }
+.sb-import-key { display: none; }
+
+/* The same preview is embedded in a full page and in narrow editing dialogs. */
+@container (max-width: 38rem) {
+  .sb-import-preview table, .sb-import-preview tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .sb-import-preview thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .sb-import-preview tbody tr {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    gap: 6px 10px;
+    padding: 12px;
+  }
+  .sb-import-preview td { padding: 0; }
+  .sb-import-preview td:first-child { grid-row: 1 / 4; }
+  .sb-import-preview td:nth-child(2), .sb-import-preview td:last-child { grid-column: 2 / -1; }
+  .sb-import-preview td p { white-space: normal; overflow-wrap: anywhere; }
+  .sb-import-preview .sb-import-key { display: inline; }
+}

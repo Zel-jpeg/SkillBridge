@@ -77,9 +77,9 @@ export function AllocationDetails({ item, role, onClose, onReview }) {
   return <DialogShell title="Student allocation details" description="Current allocation state and available position matches." size="placement" onClose={onClose} closeLabel="Close allocation details">
     <div className="pl-dialog-body"><PlacementIdentity student={item.student} batch={item.batch} /><div className="pl-target"><AllocationStatus status={item.status} /></div>
       <p className="pl-muted">This status describes the current allocation. It is separate from a placement approval or rejection.</p>
-      <h3 className="pl-subheading">Available position matches</h3><p className="pl-muted">These matches reserve no slots. Review the current evidence and capacity before deciding.</p>
+      {item.alternatives?.length ? <><h3 className="pl-subheading">Available position matches</h3><p className="pl-muted">These matches reserve no slots. Review the current evidence and capacity before deciding.</p>
       <div className="pl-alternatives">{item.alternatives?.slice(0, 3).map((option, index) => <button type="button" className="pl-alternative" key={option.id} onClick={() => onReview(option.id)}><strong>#{index + 1} · {option.position}</strong><span>{option.company} · {recommendationDisplay(option)}</span><span className="pl-card-action pl-button">Review match <ChevronRightIcon size={14} /></span></button>)}</div>
-      {!item.alternatives?.length && <p className="pl-muted pl-list-note">No current position matches are available for this student.</p>}
+      </> : <p className="pl-muted">No current position matches are available for this student.</p>}
       <div className="pl-dialog-actions"><Link className="pl-button" to={recordsPath}>Review student records</Link><button type="button" className="pl-button pl-primary" onClick={onClose}>Close</button></div>
     </div>
   </DialogShell>
@@ -102,13 +102,13 @@ export function DecisionHistory({ rows, total, page, onPage, onOpen, filtered })
   </>
 }
 
-export function DecisionDetails({ item, onClose }) {
+export function DecisionDetails({ item, onClose, onManage }) {
   return <DialogShell title="Placement decision details" description="Read-only historical placement decision and saved score components." size="placement" onClose={onClose} closeLabel="Close decision details">
     <div className="pl-dialog-body"><PlacementIdentity student={item.student} batch={item.batch} /><div className="pl-target"><h3>{item.company.name}</h3><p>{item.position.title}</p><span className={`pl-status pl-decision-status pl-decision-status--${item.status}`}>{decisions[item.status] || item.status}</span><p className="pl-muted">Recorded {stamp(recordedAt(item))} (Manila) · by {actor(item)}</p></div>
       <p className="pl-muted">Recorded scores are historical snapshots. They do not describe a newly calculated match or change current placement eligibility.</p>
       <div className="pl-score-grid">{recommendationMetrics(placementRecommendation(item)).map(([label, value]) => <div key={label}><strong>{value}</strong><span>{label}</span></div>)}</div>
       <h3>Decision remarks</h3><p className="pl-decision-remarks">{item.remarks || 'No remarks recorded.'}</p><p className="pl-muted">Distance at assignment: {item.distance_km_at_assignment == null ? 'Not recorded' : `${item.distance_km_at_assignment} km`}</p>
-      <div className="pl-dialog-actions"><button type="button" className="pl-button pl-primary" onClick={onClose}>Close</button></div>
+      <div className="pl-dialog-actions">{onManage && <button className="pl-button" onClick={onManage}>Manage assignment</button>}<button type="button" className="pl-button pl-primary" onClick={onClose}>Close</button></div>
     </div>
   </DialogShell>
 }

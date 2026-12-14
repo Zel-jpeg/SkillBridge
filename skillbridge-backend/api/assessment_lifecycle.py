@@ -61,12 +61,14 @@ def assessment_duplicate(request, assessment_id):
         return Response({'error': error}, status=400)
     bind_batch(batch, framework)
     copy = Assessment.objects.create(title=title.strip(), created_by=request.user, batch=batch,
-        framework=framework,
+        framework=framework, bank_version=source.bank_version,
         duration_minutes=source.duration_minutes, publication_status='draft', is_required=False,
         include_in_competency=False, display_order=0)
     for question in source.questions.prefetch_related('choices').order_by('question_order', 'id'):
         new_question = Question.objects.create(assessment=copy, question_text=question.question_text,
             question_type=question.question_type, skill_category_id=question.skill_category_id,
+            source_category=question.source_category,
+            bank_question_id=question.bank_question_id, bank_revision=question.bank_revision,
             question_order=question.question_order)
         AnswerChoice.objects.bulk_create([AnswerChoice(question=new_question, choice_text=choice.choice_text,
             is_correct=choice.is_correct) for choice in question.choices.all().order_by('id')])

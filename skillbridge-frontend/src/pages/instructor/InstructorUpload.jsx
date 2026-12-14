@@ -1,3 +1,5 @@
+import { BankActions } from '../../components/assessment/QuestionBank'
+import { PencilIcon, UploadIcon } from '../../components/Icons'
 import QuestionImportPanel from '../../components/assessment/QuestionImportPanel'
 import DataSection from '../../components/DataSection'
 import AssessmentDurationSuggestions from '../../components/assessment/AssessmentDurationSuggestions'
@@ -13,8 +15,10 @@ import ScopedQuestionSuggestion from '../../components/assessment/ScopedQuestion
 // TF-IDF:  POST /api/categories/suggest/  → auto-suggest category
 // Import AIKEN, SkillBridge text or spreadsheets through the shared preview.
 
-import { useState }     from 'react'
-import { useNavigate }  from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import api from '../../api/axios'
+import { requestErrorMessage } from '../../api/requestErrors'
 import AssessmentSettings from '../../components/instructor/AssessmentSettings'
 import ConfirmModal from '../../components/admin/ConfirmModal'
 import { questionHasContent } from '../../utils/authoringDraft'
@@ -39,6 +43,33 @@ const TYPE_COLORS = {
 const TYPE_LABELS = { mcq: 'MCQ', truefalse: 'T/F', identification: 'IDENT' }
 
 export default function InstructorUpload({ role = 'instructor' }) {
+  const location = useLocation()
+  const source = location.state?.assessmentTemplate
+  return source ? <LoadTemplate key={location.key} role={role} source={source}/> : <AssessmentForm role={role}/>
+}
+
+function LoadTemplate({ role, source }) {
+  const [result,setResult] = useState(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    api.post('/api/assessment-templates/'+source.id+'/', { revision:source.revision }, {signal:controller.signal})
+      .then(({data}) => {
+        if (controller.signal.aborted) return
+        if (data.archived || (source.editing && !data.mine)) {
+          setResult({error:'This version cannot be edited or reused.'})
+        } else if (data.questions.some(q => q.question_type === 'mcq' && q.choices.length > 4)) {
+          setResult({error:'This assessment has a question with more than four options. The editor cannot copy it without losing answers.'})
+        } else setResult({template:data})
+      })
+      .catch(error => { if (!controller.signal.aborted) setResult({error:requestErrorMessage(error)}) })
+    return () => controller.abort()
+  }, [source])
+  if (!result) return <p className="p-6 text-xs" role="status">Loading assessment and answer keys…</p>
+  if (result.error) return <div role="alert" className="p-6 text-xs">{result.error} <Link className="underline" to={'/'+role+'/question-bank'}>Return to Question Bank</Link></div>
+  return <AssessmentForm role={role} template={result.template} editing={source.editing}/>
+}
+
+function AssessmentForm({ role, template, editing = false }) {
   const studentsPath = role === 'admin' ? '/admin/batches' : '/instructor/students'
   const navigate = useNavigate()
   const [confirmPublish, setConfirmPublish] = useState(false)
@@ -49,7 +80,7 @@ export default function InstructorUpload({ role = 'instructor' }) {
     // Batches
     batches, loadingBatches, selectedBatchId, setSelectedBatchId,
     draftProgramId, setDraftProgramId, programId, frameworkId, scoped, scopedFramework, catalogError, catalogNeedsReload,
-    categoryUrl, usesSharedCategories, chooseFramework, refreshCatalog,
+    categoryUrl, usesSharedCategories, chooseFramework, refreshCatalog, applySkillCopies,
     // Metadata
     title, setTitle, duration, setDuration,
     publicationStatus, setPublicationStatus, isRequired, setIsRequired,
@@ -74,13 +105,18 @@ export default function InstructorUpload({ role = 'instructor' }) {
     handlePublish, resetForm,
     // Derived
     countPerCat, totalTagged, totalAnswered, countByType,
-  } = useInstructorUpload()
+  } = useInstructorUpload(template, editing)
   const recoveredQuestionCount = draftBanner?.questions.filter(questionHasContent).length || 0
   const categoryHelp = scoped ? 'Choose a program skill set to see its categories.'
     : 'Choose a batch or program to see its skill categories.'
   const boundSkillSet = Boolean(batches.find(batch => batch.id === selectedBatchId)?.framework_id)
 
   // ── Published success screen ──────────────────────────────────
+  if (published && editing) return <div className="qb mx-auto max-w-xl p-6">
+    <h1 className="text-lg font-bold">Bank version {publishedId} saved</h1>
+    <p className="mb-5 mt-2">{title} · {questions.length} questions. Existing assessments are unchanged.</p>
+    <Link className="btn primary" to={'/'+role+'/question-bank'}>Return to Question Bank</Link>
+  </div>
   if (published) {
     return (
       <div className="min-w-0">
@@ -104,9 +140,9 @@ export default function InstructorUpload({ role = 'instructor' }) {
               className="flex-1 py-3 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
               View students
             </button>
-            <button onClick={resetForm}
+            <button onClick={template ? () => navigate('/'+role+'/question-bank') : resetForm}
               className="flex-1 py-3 rounded-xl bg-green-600 hover:bg-green-700 text-white text-sm font-semibold transition-colors">
-              Create another
+              {template ? 'Return to Question Bank' : 'Create another'}
             </button>
           </div>
         </div>
@@ -144,18 +180,24 @@ export default function InstructorUpload({ role = 'instructor' }) {
         )}
 
         {/* Back + header */}
-        <button onClick={() => navigate(`/${role}/assessments`)}
+        <button onClick={() => navigate('/'+role+(template ? '/question-bank' : '/assessments'))}
           className="inline-flex items-center gap-1.5 text-sm text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200 transition-colors group w-fit -mb-2">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" className="transition-transform group-hover:-translate-x-0.5">
             <path d="M19 12H5M12 5l-7 7 7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
           </svg>
-          Dashboard
+          {template ? 'Question Bank' : 'Assessments'}
         </button>
 
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h1 className="text-xl font-bold text-gray-900 dark:text-white">New assessment</h1>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Build a skill assessment for your students.</p>
+            <h1 className="text-xl font-bold text-gray-900 dark:text-white">{editing ? 'Edit bank assessment' : template ? 'Review assessment copy' : 'New assessment'}</h1>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{template
+              ? template.title+' · Version '+template.revision+' · '+template.question_count+' questions'
+              : 'Build a skill assessment for your students.'}</p>
+            <p className="mt-2 text-xs text-gray-600 dark:text-gray-300">{editing
+              ? 'Saving changes creates a private version. Published assessments stay unchanged.'
+              : template ? 'Review the questions and keys before saving. Only saved drafts or published copies are kept.'
+              : 'Publishing also saves the full assessment privately in Question Bank.'}</p>
           </div>
           <div className="hidden sm:flex items-center gap-2 shrink-0">
             {lastSaved && (
@@ -202,6 +244,7 @@ export default function InstructorUpload({ role = 'instructor' }) {
               <div className="mt-2"><AssessmentDurationSuggestions value={duration} onChange={value => { setDuration(value); setErrors(previous => ({ ...previous, duration: '' })) }} /></div>
             </div>
 
+            {!editing && <>
             {role === 'admin' && <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Filter batches by instructor<select aria-label="Filter creation batches by instructor" value={instructorFilter} onChange={event => { setInstructorFilter(event.target.value); setSelectedBatchId(null) }} className="mt-2 min-h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-800"><option value="all">All instructors</option>{[...new Map(batches.map(batch => [batch.instructor_id, batch.instructor_name])).entries()].map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>}
 
             {/* Batch selector */}
@@ -245,14 +288,15 @@ export default function InstructorUpload({ role = 'instructor' }) {
               )}
               {errors.batch_id && <p className="text-xs text-red-600 mt-1">{errors.batch_id}</p>}
             </div>
+            </>}
           </div>
 
-          <AssessmentSettings value={{ publication_status: publicationStatus, is_required: isRequired,
+          {!editing && <AssessmentSettings value={{ publication_status: publicationStatus, is_required: isRequired,
             include_in_competency: includeInCompetency, display_order: displayOrder,
             available_at: availableAt, due_at: dueAt }}
             onChange={next => { setPublicationStatus(next.publication_status); setIsRequired(next.is_required)
               setIncludeInCompetency(next.include_in_competency); setDisplayOrder(next.display_order)
-              setAvailableAt(next.available_at); setDueAt(next.due_at) }} errors={errors} />
+              setAvailableAt(next.available_at); setDueAt(next.due_at) }} errors={errors} />}
 
         </div>
 
@@ -260,13 +304,15 @@ export default function InstructorUpload({ role = 'instructor' }) {
         {/* ── SECTION 2: Skill Categories ── */}
         <section aria-labelledby="assessment-program-and-skills" className="min-w-0 rounded-2xl border border-gray-100 bg-white px-4 dark:border-gray-800 dark:bg-gray-900 sm:px-6">
           <h2 id="assessment-program-and-skills" className="py-4 text-base font-semibold text-gray-900 dark:text-white">Program and skills</h2>
-          {(!selectedBatchId || scoped) && <div className="border-t border-gray-100 py-4 dark:border-gray-800">
-            <AssessmentProgramSelect value={selectedBatchId ? programId : draftProgramId} onChange={setDraftProgramId} readOnly={Boolean(selectedBatchId)} />
+          {(!template || scoped) && (!selectedBatchId || scoped) && <div className="border-t border-gray-100 py-4 dark:border-gray-800">
+            <AssessmentProgramSelect value={selectedBatchId ? programId : draftProgramId} onChange={setDraftProgramId} readOnly={Boolean(template || selectedBatchId)} />
           </div>}
           {scoped && <div className="border-t border-gray-100 py-4 dark:border-gray-800">
             <FrameworkSelect key={programId} programId={programId} value={frameworkId} onChange={chooseFramework} disabled={boundSkillSet} compact
+              reuse={!boundSkillSet && !publishing && !catalogError && !catalogNeedsReload
+                ? { framework: scopedFramework, categories, onSaved: applySkillCopies } : null}
               help={boundSkillSet ? 'This batch keeps the skills already used for its assessments and results.'
-                : 'Changing the skill set clears the categories assigned to your draft questions.'} />
+                : 'Changing the skill set rematches file labels. Review your category choices before saving.'} />
           </div>}
           <div className="space-y-3 border-t border-gray-100 py-4 dark:border-gray-800">
             <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Skill categories</h3>
@@ -309,14 +355,13 @@ export default function InstructorUpload({ role = 'instructor' }) {
         {/* ── SECTION 3: Questions ── */}
         <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl overflow-hidden">
 
-          {/* Card header */}
-          <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-gray-100 dark:border-gray-800 flex-wrap gap-y-3">
-            {/* Title + type badges */}
+          <BankActions key={programId + '-' + frameworkId} questions={questions} programId={programId} framework={scopedFramework}
+            categories={categories} onAdd={importUploadedQuestions} disabled={publishing} heading={
             <div className="flex items-center gap-2 flex-wrap">
-              <p className="text-sm font-semibold text-gray-900 dark:text-white">
+              <h2 className="text-base font-semibold text-gray-900 dark:text-white">
                 Questions
-                <span className="text-gray-400 dark:text-gray-600 font-normal ml-1">({questions.length})</span>
-              </p>
+                <span className="ml-1 font-normal text-gray-600 dark:text-gray-300">({questions.length})</span>
+              </h2>
               {questions.length > 0 && (
                 <span className="inline-flex items-center gap-1">
                   {countByType.mcq > 0 && <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${TYPE_COLORS.mcq}`}>{countByType.mcq} MCQ</span>}
@@ -325,28 +370,27 @@ export default function InstructorUpload({ role = 'instructor' }) {
                 </span>
               )}
             </div>
-            {/* Mode toggle — segmented control */}
-            <div className="flex items-center bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-1 shrink-0">
+          } modes={
+            <div role="group" aria-label="Question entry" className="flex items-center bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-1">
               {[{ key: 'manual', label: 'Manual entry' }, { key: 'upload', label: 'Upload file' }].map(m => (
-                <button key={m.key} onClick={() => setQuestionMode(m.key)}
-                  className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all ease-out ${
+                <button type="button" key={m.key} aria-pressed={questionMode === m.key} onClick={() => setQuestionMode(m.key)}
+                  className={`inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 min-h-10 px-2 sm:px-4 rounded-lg text-xs font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-green-700 ${
                     questionMode === m.key
                       ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm'
-                      : 'text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
+                      : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'
                   }`}>
+                  {m.key === 'manual' ? <PencilIcon size={15} /> : <UploadIcon />}
                   {m.label}
                 </button>
               ))}
             </div>
-          </div>
-
-          <div className="flex flex-col gap-4 p-6">
-
+          } />
+          <div className="flex flex-col gap-4 p-4 sm:px-6 sm:pb-6">
           {errors.questions && <p className="text-xs text-red-500">{errors.questions}</p>}
 
           {/* ── UPLOAD PANEL ── */}
           {questionMode === 'upload' && (
-            <QuestionImportPanel key={`${selectedBatchId}:${programId}:${frameworkId}`} categories={categories} framework={scopedFramework} scoped={!usesSharedCategories}
+            <QuestionImportPanel categories={categories} framework={scopedFramework} scoped={!usesSharedCategories}
               onStage={importUploadedQuestions} onCancel={() => setQuestionMode('manual')} />
           )}
 
@@ -363,7 +407,9 @@ export default function InstructorUpload({ role = 'instructor' }) {
                 className={`bg-white dark:bg-gray-900 border rounded-2xl overflow-hidden transition-colors ${hasError ? 'border-red-300 dark:border-red-700' : 'border-gray-100 dark:border-gray-800'}`}>
 
                 {/* Card header (click to expand/collapse) */}
-                <div className="flex items-center gap-3 px-5 py-4 cursor-pointer select-none hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+                <div role="button" tabIndex={0} aria-expanded={q.expanded}
+                  onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleExpand(q.id) } }}
+                  className="flex items-center gap-3 px-5 py-4 cursor-pointer select-none hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-green-600"
                   onClick={() => toggleExpand(q.id)}>
                   <div className="w-6 h-6 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-xs font-semibold text-gray-500 dark:text-gray-400 shrink-0">{idx + 1}</div>
                   <div className="flex-1 min-w-0">
@@ -376,6 +422,9 @@ export default function InstructorUpload({ role = 'instructor' }) {
                       </span>
                       {q.source === 'upload' && <span className="text-[10px] font-medium bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 px-2 py-0.5 rounded-full shrink-0">Upload</span>}
                     </div>
+                    {q.sourceCategory != null && (!catName || q.expanded) && <p className="mt-1 wrap-anywhere text-xs text-gray-700 dark:text-gray-200">
+                      File category: {q.sourceCategory.trim() || 'Missing'}{!catName && ' · Needs review'}
+                    </p>}
                     {!q.expanded && (
                       <div className="flex items-center gap-2 mt-0.5">
                         {catName && <span className="text-xs text-gray-400 dark:text-gray-500">{catName}</span>}
@@ -543,7 +592,7 @@ export default function InstructorUpload({ role = 'instructor' }) {
                         {scoped && q.categoryId && <p className="mt-2 text-xs leading-5 text-gray-500">{categories.find(category => category.id === q.categoryId)?.description}</p>}
                         {scopedFramework && categories.length > 0 && <ScopedQuestionSuggestion framework={scopedFramework} text={q.text} categoryId={q.categoryId} onAccept={category => updateQuestion(q.id, 'categoryId', category.id)} />}
                       </div>
-                      {questions.length > 1 && (
+                      {(questions.length > 1 || q.bank) && (
                         <button onClick={() => removeQuestion(q.id)} className="text-xs font-medium text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950 px-3 py-2 rounded-xl transition-colors shrink-0">Remove</button>
                       )}
                     </div>
@@ -636,7 +685,7 @@ export default function InstructorUpload({ role = 'instructor' }) {
                 </svg>
                 Saving…
               </>
-            ) : publicationStatus === 'published' ? 'Publish assessment' : 'Save draft'}
+            ) : editing ? 'Save bank version' : publicationStatus === 'published' ? 'Publish assessment' : 'Save draft'}
           </button>
         </div>
 

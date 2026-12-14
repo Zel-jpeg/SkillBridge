@@ -1,6 +1,6 @@
 """Durable recipient-scoped notices with commit-time live invalidation."""
 from django.db import transaction
-from django.db.models import Max, Q
+from django.db.models import Count, Max, Q
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
@@ -77,12 +77,16 @@ def notification_history(request):
     displayed = unread if mode == 'unread' else rows
     page = positive_number(request.query_params.get('page', '1'), 'page')
     limit = min(positive_number(request.query_params.get('limit', str(PAGE_SIZE)), 'limit'), PAGE_SIZE)
-    count = displayed.count()
+    # Keep the bulk-read boundary and both totals in the same DB snapshot.
+    totals = rows.aggregate(total=Count('pk'), unread=Count('pk', filter=Q(read_at__isnull=True)),
+                            through=Max('id'))
+    count = totals['unread'] if mode == 'unread' else totals['total']
+    displayed = displayed.filter(pk__lte=totals['through']) if count else displayed.none()
     page = min(page, max(1, (count + limit - 1) // limit))
     offset = (page - 1) * limit
     return Response({
-        'count': count, 'page': page, 'page_size': limit, 'unread': unread.count(),
-        'through': rows.aggregate(latest=Max('id'))['latest'],
+        'count': count, 'page': page, 'page_size': limit, 'unread': totals['unread'],
+        'through': totals['through'],
         'results': [_serialize(row) for row in displayed.select_related('announcement')[offset:offset + limit]],
     })
 

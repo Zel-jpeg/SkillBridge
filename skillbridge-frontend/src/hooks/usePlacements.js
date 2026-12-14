@@ -166,6 +166,9 @@ export function usePlacements(historyUrl = HISTORY_URL) {
       },
       'Placement suggestion declined.',
     ),
+    boardDecision: payload => mutate('/api/placements/board/', payload, {
+      assign: 'Student placement approved.', transfer: 'Student transferred.', edit: 'Remarks saved.', remove: 'Student returned to the waiting queue.',
+    }[payload.action]),
     manualAssign: (studentId, positionId, remarks) => mutate(
       '/api/placements/manual-assign/',
       { student_id: studentId, position_id: positionId, remarks },

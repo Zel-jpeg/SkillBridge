@@ -63,6 +63,18 @@ export const ReportIcon = ({ size = 20 }) => (
   </svg>
 )
 
+export const BookmarkIcon = ({ size = 18 }) => (
+  <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-5-7 5V4a1 1 0 0 1 1-1Z" />
+  </svg>
+)
+
+export const UploadIcon = ({ size = 16 }) => (
+  <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
+  </svg>
+)
+
 export const BookOpenIcon = ({ size = 18 }) => (
   <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
     <path d="M12 7v13M3 5h4a5 5 0 0 1 5 3 5 5 0 0 1 5-3h4v13h-4a6 6 0 0 0-5 2 6 6 0 0 0-5-2H3Z" />

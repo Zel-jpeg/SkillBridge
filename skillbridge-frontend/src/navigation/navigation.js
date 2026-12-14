@@ -19,6 +19,7 @@ function staffNavigation(role) {
     { id: 'learning', label: 'Learning & assessment', icon: 'assessments', items: [
       link('Skill taxonomy', 'competencies', 'skills', admin ? ['/admin/skills'] : []),
       link('Assessments', 'assessments', 'assessments', [`/${role}/assessment/create`]),
+      link('Question Bank', 'question-bank', 'bank'),
       link('Retake requests', 'retake-requests', 'retakes'),
     ] },
     { id: 'ojt', label: 'OJT', icon: 'placements', items: [

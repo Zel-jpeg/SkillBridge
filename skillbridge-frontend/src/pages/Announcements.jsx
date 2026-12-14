@@ -79,27 +79,29 @@ function AnnouncementEditor({ role, editing, onClose }) {
     submit(editing ? 'edit' : 'preview')
   }}>
     <h2 className="font-semibold">{editing ? 'Edit announcement' : 'New announcement'}</h2>
-    <label className="block text-sm">Title<input className={field} required maxLength={120} value={draft.title} onChange={event => set('title', event.target.value)} /></label>
-    <label className="block text-sm">Message<textarea className={field} required maxLength={4000} rows={5} value={draft.message} onChange={event => set('message', event.target.value)} /></label>
-    {!editing && role === 'admin' && <label className="block text-sm">Audience<select className={field} value={draft.audience} onChange={event => set('audience', event.target.value)}>
-      {['Everyone', 'Role', 'Program', 'Batch'].map(item => <option key={item} value={item.toLowerCase()}>{item}</option>)}
-    </select></label>}
-    {!editing && draft.audience === 'role' && <label className="block text-sm">Recipient role<select className={field} value={draft.audience_role} onChange={event => set('audience_role', event.target.value)}>
-      {Object.entries(roleNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-    </select></label>}
-    {!editing && draft.audience === 'program' && <label className="block text-sm">Program<select className={field} required value={draft.program_id} onChange={event => set('program_id', event.target.value)}>
-      <option value="">Choose a program</option>
-      {options?.programs?.map(item => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}
-    </select></label>}
-    {!editing && draft.audience === 'batch' && <fieldset className="space-y-2 text-sm">
-      <legend>Active batches</legend>
-      {options?.batches?.length ? options.batches.map(item => <label key={item.id} className="flex items-center gap-2">
-        <input type="checkbox" checked={draft.batch_ids.includes(item.id)} onChange={event => set('batch_ids',
-          event.target.checked ? [...draft.batch_ids, item.id] : draft.batch_ids.filter(id => id !== item.id))} />{item.name}
-      </label>) : <p>{options ? 'There are no active batches in your scope.' : 'Loading available batches…'}</p>}
-    </fieldset>}
-    <label className="block text-sm">Expiry (optional, Manila time)<input className={field} type="datetime-local" value={draft.expiry} onChange={event => set('expiry', event.target.value)} /></label>
-    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.important} onChange={event => set('important', event.target.checked)} />Show as important on dashboards</label>
+    <fieldset disabled={busy} className="min-w-0 space-y-3">
+      <label className="block text-sm">Title<input className={field} required maxLength={120} value={draft.title} onChange={event => set('title', event.target.value)} /></label>
+      <label className="block text-sm">Message<textarea className={field} required maxLength={4000} rows={5} value={draft.message} onChange={event => set('message', event.target.value)} /></label>
+      {!editing && role === 'admin' && <label className="block text-sm">Audience<select className={field} value={draft.audience} onChange={event => set('audience', event.target.value)}>
+        {['Everyone', 'Role', 'Program', 'Batch'].map(item => <option key={item} value={item.toLowerCase()}>{item}</option>)}
+      </select></label>}
+      {!editing && draft.audience === 'role' && <label className="block text-sm">Recipient role<select className={field} value={draft.audience_role} onChange={event => set('audience_role', event.target.value)}>
+        {Object.entries(roleNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>}
+      {!editing && draft.audience === 'program' && <label className="block text-sm">Program<select className={field} required value={draft.program_id} onChange={event => set('program_id', event.target.value)}>
+        <option value="">Choose a program</option>
+        {options?.programs?.map(item => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}
+      </select></label>}
+      {!editing && draft.audience === 'batch' && <fieldset className="space-y-2 text-sm">
+        <legend>Active batches</legend>
+        {options?.batches?.length ? options.batches.map(item => <label key={item.id} className="flex items-center gap-2">
+          <input type="checkbox" checked={draft.batch_ids.includes(item.id)} onChange={event => set('batch_ids',
+            event.target.checked ? [...draft.batch_ids, item.id] : draft.batch_ids.filter(id => id !== item.id))} />{item.name}
+        </label>) : <p>{options ? 'There are no active batches in your scope.' : 'Loading available batches…'}</p>}
+      </fieldset>}
+      <label className="block text-sm">Expiry (optional, Manila time)<input className={field} type="datetime-local" value={draft.expiry} onChange={event => set('expiry', event.target.value)} /></label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.important} onChange={event => set('important', event.target.checked)} />Show as important on dashboards</label>
+    </fieldset>
     {preview && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-900 dark:bg-green-950 dark:text-green-100">
       {preview.audience} · {preview.recipient_count} {preview.recipient_count === 1 ? 'recipient' : 'recipients'} at publication
     </p>}
@@ -147,7 +149,7 @@ export default function Announcements({ role }) {
     {rows.map(row => <AnnouncementCard key={row.id} item={row} onOpen={setOpened} editing={manage ? setEditor : null} />)}
     {data && rows.length === 0 && <p className="text-sm text-gray-600 dark:text-gray-300">There are no announcements to show.</p>}
     {data && <Pagination total={data.count} page={data.page} pageSize={data.page_size} onPage={setPage} compact />}
-    {(opened || selectedId) && <NoticeDetailsDialog announcement={opened} announcementId={selectedId} onClose={closeDetails} />}
+    {(opened || selectedId) && <NoticeDetailsDialog key={opened?.id ?? selectedId} announcement={opened && rows.find(row => row.id === opened.id)} announcementId={opened?.id ?? selectedId} onClose={closeDetails} />}
   </section>
 }
 

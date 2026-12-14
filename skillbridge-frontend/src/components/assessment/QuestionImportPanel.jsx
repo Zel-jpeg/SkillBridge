@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import api from '../../api/axios'
+import { categoryIndex, chooseCategory, importStatus, resolveImport } from '../../utils/importCategories'
+import { useImportSuggestions } from '../../hooks/useImportSuggestions'
 import Pagination from '../Pagination'
 import DialogShell from '../DialogShell'
 import { BookOpenIcon, ReportIcon } from '../Icons'
 import EditableQuestionCard from './EditableQuestionCard'
+import './questionImport.css'
 import {
   CHOICE_LABELS, detectQuestionTextFormat, parseAikenQuestions, parseNativeQuestions, parseSpreadsheetQuestions, QUESTION_IMPORT_TEMPLATES,
 } from '../../utils/questionImport'
@@ -22,7 +24,7 @@ const help = {
 const guideSteps = [
   'Download the template for your format.',
   'Upload your file and check the answer keys in Review questions.',
-  'Assign skill categories, then add the questions and save the draft.',
+  'Check file matches. Accept reviewed suggestions or choose categories yourself. Unresolved questions can stay in a draft.',
 ]
 const pageSize = 6
 const emptyPreview = { rows: [], errs: [] }
@@ -33,11 +35,6 @@ function downloadTemplate(format) {
   const link = Object.assign(document.createElement('a'), { href: url, download: filename })
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 0)
-}
-
-function categoryFor(row, categories) {
-  if (row.categoryId != null) return categories.find(item => item.id === row.categoryId)
-  return categories.find(item => item.name.toLowerCase() === row.category.toLowerCase())
 }
 
 function reviewError(row) {
@@ -79,6 +76,18 @@ function QuestionImportGuide({ initialFormat, onClose, restoreFocusRef }) {
   </DialogShell>
 }
 
+function CategoryStatus({ row, assign }) {
+  return <div className="space-y-1 wrap-anywhere text-xs leading-5">
+    <span className={row.category ? 'text-green-800 dark:text-green-300' : 'text-amber-800 dark:text-amber-200'}>{importStatus[row.status]}</span>
+    {row.category && <p>{row.category.name}</p>}
+    {!row.category && row.sourceCategory && <p>File: {row.sourceCategory}</p>}
+    {row.candidates?.length > 0 && <p>{row.candidates.join(' · ')}</p>}
+    {row.advice && <p>{importStatus[row.advice]}</p>}
+    {row.suggestion && <button type="button" className={`${button} max-w-full text-left`}
+      onClick={() => assign([[row.rowNum, row.suggestion.id]], 'accepted')}>Use {row.suggestion.name}</button>}
+  </div>
+}
+
 export default function QuestionImportPanel({ categories, framework, scoped = false, onStage, onCancel }) {
   const [format, setFormat] = useState('aiken')
   const [guideOpen, setGuideOpen] = useState(false)
@@ -92,7 +101,10 @@ export default function QuestionImportPanel({ categories, framework, scoped = fa
   const [selected, setSelected] = useState([])
   const [bulkCategory, setBulkCategory] = useState('')
   const [page, setPage] = useState(1)
-  const [suggestions, setSuggestions] = useState({})
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState('all')
+  const [undo, setUndo] = useState(null)
+  const scope = scoped ? framework?.id ?? null : 'shared'
   const generation = useRef(0)
   const formatControl = useRef(null)
   const guideButton = useRef(null)
@@ -116,7 +128,9 @@ export default function QuestionImportPanel({ categories, framework, scoped = fa
     setSelected([])
     setBulkCategory('')
     setPage(1)
-    setSuggestions({})
+    setSearch('')
+    setFilter('all')
+    setUndo(null)
   }
 
   function changeFormat(next) {
@@ -131,28 +145,33 @@ export default function QuestionImportPanel({ categories, framework, scoped = fa
     setFilename(file.name)
     setLoading(true)
     try {
+      if (file.size > 10 * 1024 * 1024) throw new RangeError('Choose a file up to 10 MB.')
       const data = await file.arrayBuffer()
       let parsed
       let fileFormat = format
       if (format === 'excel') {
         const XLSX = await import('xlsx')
-        const workbook = XLSX.read(data, { type: 'array' })
-        const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: '' })
-        parsed = parseSpreadsheetQuestions(rows)
+        const workbook = XLSX.read(data, { type: 'array', sheets: 0, sheetRows: 5002, raw: true })
+        const sheet = workbook.Sheets[workbook.SheetNames[0]]
+        const range = XLSX.utils.decode_range(sheet['!fullref'] || sheet['!ref'] || 'A1')
+        if (range.e.r > 5000 || range.e.c >= 64) throw new RangeError('Use up to 5,000 data rows and 64 columns on the first sheet.')
+        if (Object.values(sheet).some(cell => cell?.f)) throw new RangeError('Replace spreadsheet formulas with their values before importing.')
+        const [headers, ...rows] = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', blankrows: true })
+        parsed = parseSpreadsheetQuestions(rows, headers ?? [])
       } else {
         const content = new TextDecoder('utf-8', { fatal: true }).decode(data)
         fileFormat = detectQuestionTextFormat(content)
         parsed = (fileFormat === 'aiken' ? parseAikenQuestions : parseNativeQuestions)(content)
       }
       if (attempt !== generation.current) return
-      setPreview(parsed)
+      setPreview({ ...parsed, rows: parsed.rows.map(row => ({ ...row, sourceCategory: row.sourceCategory ?? row.category })) })
       setDetectedFormat(fileFormat === format ? null : fileFormat)
       // A partial import needs a deliberate choice of valid rows.
       setSelected(parsed.errs.length ? [] : parsed.rows.map(row => row.rowNum))
       setReviewing(parsed.errs.length > 0 && parsed.rows.length > 0)
       setExpandedRow(parsed.rows[0]?.rowNum ?? null)
-    } catch {
-      if (attempt === generation.current) setPreview({ rows: [], errs: [{ rowNum: '–', errors: [format === 'excel'
+    } catch (error) {
+      if (attempt === generation.current) setPreview({ rows: [], errs: [{ rowNum: '–', errors: [error instanceof RangeError ? error.message : format === 'excel'
         ? 'Could not read this spreadsheet. Use an Excel or CSV file.'
         : 'Could not read this text file. Save it as UTF-8 and upload it again.'] }] })
     } finally {
@@ -160,50 +179,64 @@ export default function QuestionImportPanel({ categories, framework, scoped = fa
     }
   }
 
-  function assign(ids, value) {
-    const category = categories.find(item => String(item.id) === value)
-    setPreview(previous => ({ ...previous, rows: previous.rows.map(row => ids.includes(row.rowNum)
-      ? { ...row, categoryId: category?.id ?? null, category: category?.name || '' } : row) }))
-  }
-
   function updateRow(rowNum, changes) {
     setPreview(previous => ({ ...previous, rows: previous.rows.map(row => row.rowNum === rowNum ? { ...row, ...changes } : row) }))
-    if ('question' in changes) setSuggestions(previous => ({ ...previous, [rowNum]: undefined }))
   }
 
-  async function suggest(row) {
-    const attempt = generation.current
-    const pending = { loading: true }
-    setSuggestions(previous => ({ ...previous, [row.rowNum]: pending }))
-    let value = ''
-    try {
-      const response = await api.post('/api/categories/suggest/', { question_text: row.question })
-      value = response.data.suggested_category || ''
-    } catch { /* Category assistance is optional. */ }
-    if (attempt === generation.current) setSuggestions(previous => previous[row.rowNum] === pending
-      ? { ...previous, [row.rowNum]: { value } } : previous)
-  }
-
-  function acceptSuggestion(rowNum, value) {
-    setPreview(previous => ({ ...previous, rows: previous.rows.map(row => row.rowNum === rowNum
-      ? { ...row, categoryId: null, category: value } : row) }))
-    setSuggestions(previous => ({ ...previous, [rowNum]: undefined }))
-  }
-
+  const index = categoryIndex(categories, scope)
   const selection = new Set(selected)
-  const { rows, errs } = preview
+  const { errs } = preview
   const fileFormat = detectedFormat ?? format
-  const unmapped = rows.filter(row => !categoryFor(row, categories) && (scoped || !row.category)).length
-  const invalidSelected = rows.flatMap((row, index) => selection.has(row.rowNum) && reviewError(row) ? [index + 1] : [])
-  const pageStart = (page - 1) * pageSize
-  const visibleRows = rows.slice(pageStart, pageStart + pageSize)
+  const assistance = useImportSuggestions(preview.rows.map((row, i) => {
+    const match = resolveImport(row, index)
+    return { ...row, number: i + 1, category: match.category, status: match.status, fileStatus: match.status }
+  }), index, framework)
+  const rows = assistance.rows
+  const matched = rows.filter(row => row.status === 'file').length
+  const unmapped = rows.filter(row => !row.category).length
+  const invalidSelected = rows.filter(row => selection.has(row.rowNum) && reviewError(row)).map(row => row.number)
+  const filtered = rows.filter(row => {
+    if (filter === 'review' && row.category) return false
+    if (filter === 'missing' || filter === 'invalid') {
+      if (row.fileStatus !== filter) return false
+    } else if (filter !== 'all' && filter !== 'review' && row.status !== filter) return false
+    return [row.question, row.sourceCategory, row.category?.name, row.suggestion?.name]
+      .some(value => value?.toLowerCase().includes(search.trim().toLowerCase()))
+  })
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)))
+  const pageStart = (currentPage - 1) * pageSize
+  const visibleRows = filtered.slice(pageStart, pageStart + pageSize)
+  const pageSuggestions = visibleRows.filter(row => selection.has(row.rowNum) && row.suggestion)
+  const targets = filtered.filter(row => selection.has(row.rowNum))
+  const chosen = categories.find(c => String(c.id) === bulkCategory)
+  const replacing = targets.filter(row => row.category && String(row.category.id) !== bulkCategory).length
+
+  function assign(updates, origin = 'manual') {
+    const choices = new Map(updates)
+    setUndo({ scope, rows: preview.rows.filter(row => choices.has(row.rowNum)) })
+    setPreview(previous => ({ ...previous, rows: previous.rows.map(row => choices.has(row.rowNum)
+      ? chooseCategory(row, choices.get(row.rowNum), scope, origin) : row) }))
+  }
+
+  function undoAssignment() {
+    const previous = new Map(undo.rows.map(row => [row.rowNum, row]))
+    setPreview(state => ({ ...state, rows: state.rows.map(row => {
+      const original = previous.get(row.rowNum)
+      if (!original) return row
+      const { categoryId, categoryScope, categoryOrigin } = original
+      return { ...row, categoryId, categoryScope, categoryOrigin }
+    }) }))
+    setUndo(null)
+  }
+
   function stage() {
     if (!selected.length || loading || invalidSelected.length) return
-    const staged = rows.filter(row => selection.has(row.rowNum)).map(row => {
-      const category = categoryFor(row, categories)
-      return { ...row, question: row.question.trim(), choices: row.choices.map(choice => choice.trim()),
-        identAnswer: row.identAnswer.trim(), categoryId: category?.id ?? null, category: category?.name || (scoped ? '' : row.category) }
-    })
+    const staged = rows.filter(row => selection.has(row.rowNum)).map(row => ({
+      rowNum: row.rowNum, sourceCategory: row.sourceCategory, categoryOrigin: row.categoryOrigin,
+      categoryScope: row.categoryScope, question: row.question.trim(), type: row.type,
+      choices: row.choices.map(choice => choice.trim()), correctIdx: row.correctIdx,
+      identAnswer: row.identAnswer.trim(), categoryId: row.category?.id ?? null, category: row.category?.name || '',
+    }))
     onStage(staged)
     clearPreview()
   }
@@ -268,8 +301,38 @@ export default function QuestionImportPanel({ categories, framework, scoped = fa
       </ul>
     </section>}
     {rows.length > 0 && <>
+      <div className="space-y-2 text-xs">
+        <p role="status" className="leading-5 text-gray-700 dark:text-gray-200">
+          {matched} file {matched === 1 ? 'match' : 'matches'} · {rows.filter(row => row.suggestion).length} suggested · {unmapped} {unmapped === 1 ? 'needs' : 'need'} review
+          {assistance.loading && ' · Checking question text…'}
+        </p>
+        {!scope && <p>Choose a batch or program skill set to match file labels. You can also add the questions first.</p>}
+        {assistance.error && <p role="alert">{assistance.error} <button type="button" onClick={assistance.retry} className="underline">Retry suggestions</button></p>}
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="min-w-0 flex-1 basis-48 font-semibold">Search questions
+            <input type="search" className={field} placeholder="Question or category" value={search} onChange={event => { setSearch(event.target.value); setPage(1) }} />
+          </label>
+          <label className="min-w-0 flex-1 basis-44 font-semibold">Category status
+            <select className={field} value={filter} onChange={event => { setFilter(event.target.value); setPage(1) }}>
+              <option value="all">All questions ({rows.length})</option>
+              <option value="review">Needs review ({unmapped})</option>
+              {['file', 'suggested', 'missing', 'invalid', 'ambiguous', 'accepted', 'manual', 'cleared'].map(key =>
+                <option key={key} value={key}>{importStatus[key]} ({rows.filter(row => (['missing', 'invalid'].includes(key) ? row.fileStatus : row.status) === key).length})</option>)}
+            </select>
+          </label>
+          {(search || filter !== 'all') && <button type="button" className={button} onClick={() => { setSearch(''); setFilter('all'); setPage(1) }}>Clear filters</button>}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span role="status">{filtered.length} of {rows.length} questions · {targets.length} selected in results</span>
+          {pageSuggestions.length > 0 && <button type="button" className={button}
+            onClick={() => assign(pageSuggestions.map(row => [row.rowNum, row.suggestion.id]), 'accepted')}>
+            Accept {pageSuggestions.length} selected {pageSuggestions.length === 1 ? 'suggestion' : 'suggestions'} on this page
+          </button>}
+          {undo && undo.scope === scope && <button type="button" className={button} onClick={undoAssignment}>Undo category change</button>}
+        </div>
+      </div>
       {reviewing && <div className="flex flex-wrap gap-2">
-        <button type="button" className={button} onClick={() => setSelected(rows.map(row => row.rowNum))}>Select all valid</button>
+        <button type="button" className={button} onClick={() => setSelected(previous => [...new Set([...previous, ...filtered.map(row => row.rowNum)])])}>{filtered.length === rows.length ? 'Select all valid' : 'Select filtered'}</button>
         <button type="button" className={button} onClick={() => setSelected([])}>Clear selection</button>
       </div>}
       {reviewing && categories.length > 0 && <div className="flex flex-wrap items-end gap-2">
@@ -279,12 +342,15 @@ export default function QuestionImportPanel({ categories, framework, scoped = fa
             {categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
           </select>
         </label>
-        <button type="button" className={button} disabled={!bulkCategory || !selected.length} onClick={() => assign(selected, bulkCategory)}>Apply category to selected</button>
+        <button type="button" className={button} disabled={!chosen || !targets.length}
+          onClick={() => assign(targets.map(row => [row.rowNum, chosen.id]))}>Apply category to selected</button>
+        {chosen && <p className="basis-full text-xs" role="status">Applies to {targets.length} selected results across pages. Replaces {replacing} existing assignments.</p>}
       </div>}
+      {!filtered.length && <p className="py-3 text-sm">No questions match these filters.</p>}
       {reviewing ? <div role="region" aria-label="Question review" className="space-y-2">
-        {visibleRows.map((row, index) => {
-          const questionNumber = pageStart + index + 1
-          const category = categoryFor(row, categories)
+        {visibleRows.map(row => {
+          const questionNumber = row.number
+          const category = row.category
           const error = reviewError(row)
           const question = {
             _tempId: `import-${row.rowNum}`,
@@ -311,7 +377,7 @@ export default function QuestionImportPanel({ categories, framework, scoped = fa
                   if ('_expanded' in changes) setExpandedRow(changes._expanded ? row.rowNum : null)
                   if ('question_text' in changes) updateRow(row.rowNum, { question: changes.question_text })
                   if ('identAnswer' in changes) updateRow(row.rowNum, { identAnswer: changes.identAnswer })
-                  if (changes.category) assign([row.rowNum], String(changes.category.id))
+                  if (changes.category) assign([[row.rowNum, changes.category.id]])
                 }}
                 onChangeType={(_, type) => {
                   if (type === row.type) return
@@ -322,25 +388,16 @@ export default function QuestionImportPanel({ categories, framework, scoped = fa
                   updateRow(row.rowNum, { choices })
                 }}
                 onSetCorrect={(_, index) => updateRow(row.rowNum, { correctIdx: index })}
-                categoryActions={<div className="mt-2 space-y-2">
-                  {row.category && !category && <p className="wrap-anywhere text-gray-600 dark:text-gray-300">File category: {row.category}</p>}
-                  <div className="flex flex-wrap items-center gap-2">
-                    {row.category && <button type="button" className={button} onClick={() => assign([row.rowNum], '')}>Clear category</button>}
-                    {!scoped && fileFormat !== 'aiken' && <>
-                      <button type="button" className={button} disabled={!row.question.trim() || suggestions[row.rowNum]?.loading} onClick={() => { void suggest(row) }}>
-                        {suggestions[row.rowNum]?.loading ? 'Looking up category…' : 'Suggest category'}
-                      </button>
-                      {suggestions[row.rowNum]?.value && <button type="button" className={button}
-                        onClick={() => acceptSuggestion(row.rowNum, suggestions[row.rowNum].value)}>Use {suggestions[row.rowNum].value}</button>}
-                      {suggestions[row.rowNum]?.value === '' && <span>No category suggestion available.</span>}
-                    </>}
-                  </div>
+                categoryActions={<div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className="wrap-anywhere text-xs">File category: {row.sourceCategory.trim() || 'Missing'}</span>
+                  {category && <button type="button" className={button} onClick={() => assign([[row.rowNum, null]])}>Clear category</button>}
                 </div>} />
+              <CategoryStatus row={row} assign={assign} />
               {error && <p className="px-2 pt-1 text-xs text-rose-700 dark:text-rose-300">Question {questionNumber}: {error}</p>}
             </div>
           </div>
         })}
-      </div> : <div role="region" aria-label="Valid questions preview" tabIndex={0} className="min-w-0 overflow-x-auto rounded-xl border border-gray-200 focus-visible:outline-2 focus-visible:outline-green-600 dark:border-gray-700">
+      </div> : <div role="region" aria-label="Valid questions preview" tabIndex={0} className="sb-import-preview min-w-0 overflow-x-auto rounded-xl border border-gray-200 focus-visible:outline-2 focus-visible:outline-green-600 dark:border-gray-700">
         <table className="w-full min-w-[36rem] table-fixed text-left text-xs">
           <thead className="bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300">
             <tr>
@@ -351,10 +408,8 @@ export default function QuestionImportPanel({ categories, framework, scoped = fa
               <th scope="col" className="w-[22%] px-3 py-2">Category</th>
             </tr>
           </thead>
-          <tbody>{visibleRows.map((row, index) => {
-            const questionNumber = pageStart + index + 1
-            const category = categoryFor(row, categories)
-            const categoryName = category?.name || (scoped && row.category ? `Unmapped · ${row.category}` : row.category || 'Unmapped')
+          <tbody>{visibleRows.map(row => {
+            const questionNumber = row.number
             const answer = row.type === 'identification' ? row.identAnswer
               : row.type === 'truefalse' ? row.choices[row.correctIdx] : CHOICE_LABELS[row.correctIdx]
             return <tr key={row.rowNum} className="border-t border-gray-100 align-middle even:bg-gray-50/60 dark:border-gray-800 dark:even:bg-gray-800/30">
@@ -364,15 +419,15 @@ export default function QuestionImportPanel({ categories, framework, scoped = fa
                 {!selection.has(row.rowNum) && <span className="text-gray-600 dark:text-gray-300">Excluded from draft</span>}
               </td>
               <td className="px-2 py-1.5"><span className="inline-block rounded-full bg-blue-50 px-1.5 py-0.5 font-medium whitespace-nowrap text-blue-800 dark:bg-blue-950 dark:text-blue-200">{questionTypes[row.type]}</span></td>
-              <td className="px-2 py-1.5 font-semibold text-green-800 dark:text-green-300"><p className="truncate" title={answer}>{answer || '—'}</p></td>
-              <td className="px-3 py-1.5 wrap-anywhere text-gray-700 dark:text-gray-200">{categoryName}</td>
+              <td className="px-2 py-1.5 font-semibold text-green-800 dark:text-green-300"><p className="truncate" title={answer}><span className="sb-import-key">Answer · </span>{answer || '—'}</p></td>
+              <td className="px-3 py-1.5 wrap-anywhere text-gray-700 dark:text-gray-200"><CategoryStatus row={row} assign={assign} /></td>
             </tr>
           })}</tbody>
         </table>
       </div>}
-      <Pagination total={rows.length} page={page} pageSize={pageSize} onPage={next => {
+      <Pagination total={filtered.length} page={currentPage} pageSize={pageSize} onPage={next => {
         setPage(next)
-        setExpandedRow(rows[(next - 1) * pageSize]?.rowNum ?? null)
+        setExpandedRow(filtered[(next - 1) * pageSize]?.rowNum ?? null)
       }} />
     </>}
     {invalidSelected.length > 0 && <p role="status" className="text-xs text-rose-700 dark:text-rose-300">

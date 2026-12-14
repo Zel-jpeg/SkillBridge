@@ -194,7 +194,8 @@ def batch_closeout(request, batch_id):
         state = closeout_state(batch)
         binding = {'batch': batch.pk, 'actor': request.user.pk, 'digest': digest(state)}
         if request.method == 'GET':
-            return Response({'preview': state, 'review_token': signing.dumps(binding, salt='cycle-closeout')})
+            return Response({'preview': state, 'review_token': signing.dumps(binding, salt='cycle-closeout'),
+                             'program_id': batch.program_id, 'institute_id': batch.institute_id})
         try:
             reviewed = signing.loads(request.data.get('review_token', ''), salt='cycle-closeout', max_age=900)
         except (signing.BadSignature, TypeError):

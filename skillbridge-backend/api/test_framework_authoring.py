@@ -36,6 +36,33 @@ class FrameworkAuthoringTests(APITestCase):
         return self.client.post('/api/instructor/assessments/', {'title': 'Program assessment', 'batch_id': self.batch.id,
             'framework_id': self.framework.id, 'framework_digest': digest, 'publication_status': 'draft', 'questions': [self.question()], **changes}, format='json')
 
+    def test_staff_file_label_survives_save_and_repair_but_never_grants_credit(self):
+        source = '  Other  program  '
+        response = self.create(questions=[self.question(category_id=None, source_category=source)])
+        self.assertEqual(response.status_code, 201, response.data)
+        url = f'/api/instructor/assessments/{response.data["id"]}/'
+        row = self.client.get(url + 'questions/').data['questions'][0]
+        self.assertEqual(row['source_category'], source)
+        self.assertIsNone(row['category'])
+        self.assertEqual(self.client.patch(url, {'publication_status': 'published'}, format='json').status_code, 400)
+        edit = self.client.patch(url, {'question_changes': {
+            'update': [{'id': row['id'], 'category_id': self.category.id}],
+            'add': [self.question(source_category='')],
+        }}, format='json')
+        self.assertEqual(edit.status_code, 200, edit.data)
+        self.assertEqual([q['source_category'] for q in edit.data['questions']], [source, ''])
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.get(url + 'questions/').data['questions'][0]['source_category'], source)
+        for actor in [self.peer, self.student]:
+            self.client.force_authenticate(actor)
+            self.assertIn(self.client.get(url + 'questions/').status_code, [403, 404])
+
+    def test_invalid_import_metadata_cannot_partially_create_questions(self):
+        for label in [True, 'x' * 501, '\x00']:
+            result = self.create(questions=[self.question(), self.question(source_category=label)])
+            self.assertEqual(result.status_code, 400, result.data)
+            self.assertFalse(Assessment.objects.exists())
+
     def test_create_binds_batch_and_question_identity_and_freezes_all_definitions(self):
         result = self.create()
         self.assertEqual(result.status_code, 201, result.data)

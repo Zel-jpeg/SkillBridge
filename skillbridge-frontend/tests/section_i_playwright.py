@@ -14,6 +14,8 @@ class Fixture:
     def __init__(self, browser, width):
         self.context = browser.new_context(viewport={'width': width, 'height': 850})
         self.requests = []
+        self.fail_write = self.fail_preview = False
+        self.during_open = None
         self.preview = self.published = False
         self.announcement = {'id': 2, 'title': 'Synthetic OJT briefing', 'message': 'Bring the signed placement form.',
                              'publisher': 'Synthetic Coordinator', 'published_at': '2026-12-01T00:00:00Z'}
@@ -24,6 +26,7 @@ class Fixture:
         }
         self.context.route('**/*', self.route)
         self.page = self.context.new_page()
+        self.page.set_default_navigation_timeout(90000)
 
     def route(self, route):
         path = urlsplit(route.request.url)
@@ -45,12 +48,21 @@ class Fixture:
         if path.path == '/api/auth/forgot-password/':
             return route.fulfill(json={'message': 'If this account supports password reset, SkillBridge will send instructions.'})
         if path.path == '/api/notifications/1/read-state/':
+            if self.fail_write:
+                self.fail_write = False
+                return route.fulfill(status=503, json={})
+            if self.during_open:
+                self.during_open()
+                self.during_open = None
             action = route.request.post_data_json['action']
             self.notice['read_at'] = None if action == 'unread' else '2026-12-01T01:00:00Z'
             if action == 'open':
                 self.notice['first_opened_at'] = '2026-12-01T01:00:00Z'
             return route.fulfill(json=self.notice)
         if path.path == '/api/notifications/':
+            if self.fail_preview and 'limit=8' in path.query:
+                self.fail_preview = False
+                return route.fulfill(status=503, json={})
             unread = self.notice['read_at'] is None
             view = parse_qs(path.query).get('view', ['all'])[0]
             rows = [self.notice] if view == 'all' or unread else []
@@ -190,7 +202,7 @@ with sync_playwright() as playwright:
 
         page.goto(BASE + '/instructor/notifications')
         bell = page.get_by_role('button', name=re.compile(r'Open notifications'))
-        expect(bell).to_have_accessible_name(re.compile(r'Open notifications, 2 unread'))
+        expect(bell).to_have_accessible_name('Open notifications, 1 unread, 1 unread reminder in this browser')
         bell.click()
         panel = page.get_by_role('region', name='Notifications', exact=True)
         mark_read = panel.get_by_role('button', name='Mark as read – Synthetic placement reminder')
@@ -199,11 +211,11 @@ with sync_playwright() as playwright:
         expect(mark_read).to_be_focused()
         expect(mark_read).to_have_css('outline-style', 'solid')
         mark_read.press('Enter')
-        expect(bell).to_have_accessible_name(re.compile(r'Open notifications, 1 unread'))
+        expect(bell).to_have_accessible_name(re.compile(r'Open notifications, 0 unread, 1 unread reminder'))
         expect(bell).to_have_attribute('aria-expanded', 'true')
         assert fixture.notice['first_opened_at'] is None
         panel.get_by_role('button', name='Mark as unread – Synthetic placement reminder').click()
-        expect(bell).to_have_accessible_name(re.compile(r'Open notifications, 2 unread'))
+        expect(bell).to_have_accessible_name(re.compile(r'Open notifications, 1 unread, 1 unread reminder'))
         panel.get_by_role('button', name='Mark as read – Placement review').click()
         expect(bell).to_have_accessible_name(re.compile(r'Open notifications, 1 unread'))
         page.keyboard.press('Escape')
@@ -224,7 +236,7 @@ with sync_playwright() as playwright:
         expect(bell).to_have_accessible_name(re.compile(r'Open notifications, 1 unread'))
         bell.click()
         panel.get_by_role('button', name='Mark as unread – Placement review').click()
-        expect(bell).to_have_accessible_name(re.compile(r'Open notifications, 2 unread'))
+        expect(bell).to_have_accessible_name(re.compile(r'Open notifications, 1 unread, 1 unread reminder'))
         page.keyboard.press('Escape')
         expect(page.get_by_role('button', name='My Activity')).to_have_attribute('aria-pressed', 'true')
         page.get_by_role('button', name='My Students').click()
@@ -256,6 +268,43 @@ with sync_playwright() as playwright:
         expect(page).to_have_url(re.compile(r'/instructor/activity$'))
         page.keyboard.press('Escape')
         expect(bell).to_be_focused()
+        # Delay an open and immediately retry. Exactly one POST may reach the API.
+        page.goto(BASE + '/instructor/notifications')
+        expect(page.get_by_text('0 unread', exact=True)).to_be_visible()
+        write = '**/api/notifications/1/read-state/'
+        opener = page.get_by_role('button', name=fixture.announcement['title'], exact=True)
+        def delayed_open():
+            page.keyboard.press('Escape')
+            expect(opener).to_be_disabled()
+            opener.evaluate('(button) => button.click()')
+        fixture.during_open = delayed_open
+        start = len(fixture.requests)
+        with page.expect_response(write):
+            opener.click()
+        expect(opener).to_be_enabled()
+        assert sum(path.endswith('/read-state/') for path, _ in fixture.requests[start:]) == 1
+
+        # Failed writes leave the actual state visible, with a recovery action.
+        fixture.fail_write = True
+        page.get_by_role('button', name='Mark unread').click()
+        expect(page.get_by_text('Notification status could not update. Please try again.')).to_be_visible()
+        expect(bell).to_have_accessible_name(re.compile('Open notifications, 0 unread'))
+        fixture.fail_preview = True
+        page.evaluate("async () => (await import('/src/hooks/useApi.js')).invalidateCache('/api/notifications/')")
+        bell.click()
+        retry = panel.get_by_role('button', name='Retry notifications')
+        retry.click()
+        expect(retry).to_have_count(0)
+        page.keyboard.press('Escape')
+        fixture.announcement['notification_id'] = 1
+        page.evaluate("async () => (await import('/src/hooks/useApi.js')).invalidateCache('/api/announcements/2/')")
+        page.goto(BASE + '/instructor/notifications')
+        page.get_by_role('button', name='Mark unread').click()
+        expect(bell).to_have_accessible_name(re.compile('Open notifications, 1 unread'))
+        page.goto(BASE + '/instructor/announcements?notice=2')
+        expect(announcement).to_be_visible()
+        expect(bell).to_have_accessible_name(re.compile('Open notifications, 0 unread'))
+        page.keyboard.press('Escape')
         fixture.context.close()
     browser.close()
 print(json.dumps({'widths': [375, 1440], 'checks': ['restricted login', 'live password requirements on setup and reset', 'expired reset feedback and recovery form',

@@ -225,7 +225,35 @@ class SkillCategory(models.Model):
 
 
 # ── Assessment ───────────────────────────────────────────────────────────────
+class AssessmentTemplate(models.Model):
+    creator = models.ForeignKey(User, on_delete=models.PROTECT)
+    program = models.ForeignKey(Program, null=True, on_delete=models.PROTECT)
+    # Sharing is explicit. Publishing a newer private version does not expose its key.
+    shared_revision = models.PositiveIntegerField(default=0)
+    archived_by = models.ForeignKey(User, null=True, on_delete=models.PROTECT, related_name='+')
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class AssessmentTemplateVersion(models.Model):
+    template = models.ForeignKey(AssessmentTemplate, on_delete=models.PROTECT, related_name='versions')
+    revision = models.PositiveIntegerField()
+    title = models.CharField(max_length=255)
+    duration_minutes = models.PositiveIntegerField()
+    framework = models.ForeignKey(CompetencyFramework, null=True, on_delete=models.PROTECT)
+    questions = models.JSONField()
+    question_count = models.PositiveIntegerField()
+    fingerprint = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['template', 'revision'], name='unique_assessment_template_revision'),
+            models.CheckConstraint(condition=models.Q(revision__gte=1), name='positive_assessment_template_revision'),
+        ]
+
+
 class Assessment(models.Model):
+    bank_version = models.ForeignKey(AssessmentTemplateVersion, on_delete=models.PROTECT, null=True, blank=True)
     PUBLICATION_DRAFT = 'draft'
     PUBLICATION_PUBLISHED = 'published'
     PUBLICATION_CLOSED = 'closed'
@@ -274,6 +302,50 @@ class Assessment(models.Model):
 
 
 # ── Question ─────────────────────────────────────────────────────────────────
+class BankQuestion(models.Model):
+    creator = models.ForeignKey(User, on_delete=models.PROTECT)
+    program = models.ForeignKey(Program, on_delete=models.PROTECT)
+    category = models.ForeignKey(SkillCategory, on_delete=models.PROTECT)
+    category_label = models.CharField(max_length=500)
+    question_text = models.TextField()
+    question_type = models.CharField(max_length=20)
+    shared = models.BooleanField(default=False)
+    revision = models.PositiveIntegerField(default=1)
+    fingerprint = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    archived_at = models.DateTimeField(null=True)
+    archived_by = models.ForeignKey(User, on_delete=models.PROTECT, null=True, related_name='+')
+
+    class Meta:
+        indexes = [
+            models.Index(fields=['creator', 'archived_at', '-updated_at']),
+            models.Index(fields=['program', 'shared', 'archived_at', '-updated_at']),
+            models.Index(fields=['program', 'fingerprint']),
+            models.Index(fields=['category', 'question_type']),
+        ]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(revision__gte=1), name='bank_revision_positive'),
+            models.CheckConstraint(condition=models.Q(question_type__in=['mcq', 'truefalse', 'identification']),
+                                   name='bank_supported_type'),
+        ]
+
+
+class BankChoice(models.Model):
+    parent = models.ForeignKey(BankQuestion, on_delete=models.CASCADE, related_name='choices')
+    ordinal = models.PositiveSmallIntegerField()
+    text = models.TextField()
+    is_correct = models.BooleanField()
+
+    class Meta:
+        ordering = ['ordinal']
+        constraints = [
+            models.UniqueConstraint(fields=['parent', 'ordinal'], name='bank_choice_order'),
+            models.UniqueConstraint(fields=['parent'], condition=models.Q(is_correct=True), name='bank_one_key'),
+            models.CheckConstraint(condition=~models.Q(text=''), name='bank_nonempty_option'),
+        ]
+
+
 class Question(models.Model):
     TYPE_CHOICES = [
         ('mcq',            'Multiple Choice'),
@@ -283,12 +355,22 @@ class Question(models.Model):
 
     assessment      = models.ForeignKey(Assessment, on_delete=models.CASCADE, related_name='questions')
     skill_category  = models.ForeignKey(SkillCategory, on_delete=models.PROTECT, null=True)
+    # Staff-only import provenance. Never a substitute for skill_category.
+    source_category = models.CharField(max_length=500, blank=True, null=True)
+    bank_question = models.ForeignKey(BankQuestion, on_delete=models.PROTECT, null=True, blank=True, related_name='copies')
+    bank_revision = models.PositiveIntegerField(null=True, blank=True)
     question_text   = models.TextField()
     question_type   = models.CharField(max_length=20, choices=TYPE_CHOICES, default='mcq')
     question_order  = models.PositiveIntegerField(default=0)
 
     class Meta:
         ordering = ['question_order']
+        constraints = [
+            models.CheckConstraint(condition=(
+                models.Q(bank_question__isnull=True, bank_revision__isnull=True) |
+                models.Q(bank_question__isnull=False, bank_revision__isnull=False, bank_revision__gte=1)
+            ), name='bank_copy_source_pair'),
+        ]
 
     def __str__(self):
         return f'Q{self.question_order}: {self.question_text[:60]}'
@@ -462,6 +544,9 @@ class CombinedCompetencyProfile(models.Model):
 
 # ── Company ───────────────────────────────────────────────────────────────────
 class Company(models.Model):
+    # Only the uncached staff office endpoint serializes these fields.
+    office_email = models.EmailField(blank=True, null=True)
+    office_phone = models.CharField(max_length=32, blank=True, null=True)
     archived_at = models.DateTimeField(null=True, blank=True)
     name         = models.CharField(max_length=255)
     image_key    = models.CharField(max_length=255, blank=True, default='')

@@ -85,6 +85,9 @@ function normalizeQuestion(q, expanded = false) {
     question_text: q.question_text  || '',
     question_type: q.question_type  || 'mcq',
     category:      q.category       || null,   // { id, name } or null
+    bank: q.bank,
+    unsupportedBankChoices: q.question_type === 'mcq' && q.choices?.length > 4,
+    source_category: q.source_category,
     choices,
     identAnswer,
     question_order: q.question_order || 0,
@@ -100,6 +103,8 @@ function questionPayload(q, scoped = false) {
   const base = {
     question_text: (q.question_text || '').trim(),
     question_type: q.question_type,
+    ...(q._isNew && q.bank ? { bank: q.bank } : {}),
+    ...(q._isNew && q.source_category != null ? { source_category: q.source_category } : {}),
     ...(scoped ? { category_id: q.category?.id || null } : { category: q.category?.name || '' }),
   }
 

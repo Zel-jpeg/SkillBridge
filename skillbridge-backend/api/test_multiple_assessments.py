@@ -45,6 +45,26 @@ class MultipleAssessmentFoundationTests(APITestCase):
         self.assertEqual(result.status_code, 200)
         return result
 
+    def test_original_file_label_is_private_and_cannot_change_grading(self):
+        exam = self.make_assessment('Import review', [self.network, self.network])
+        exam.questions.update(source_category='File-only database label')
+        self.client.force_authenticate(self.student)
+        started = self.client.post(reverse('assessment_start', args=[exam.id]))
+        self.assertEqual(started.status_code, 200)
+        self.assertNotIn('source_category', str(started.data))
+        self.assertNotIn('File-only database label', str(started.data))
+        questions = exam.questions.order_by('question_order')
+        result = self.client.post(reverse('assessment_submit', args=[exam.id]), {
+            'response_id': started.data['response_id'], 'attempt_started_at': started.data['attempt_started_at'],
+            'answers': [{'question_id': q.id, 'selected_choice_id': q.choices.get(is_correct=i == 0).id}
+                        for i, q in enumerate(questions)],
+        }, format='json')
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertNotIn('File-only database label', str(result.data))
+        score = self.student.skill_scores.get(assessment=exam)
+        self.assertEqual((score.skill_category, score.raw_score, score.max_score, score.percentage),
+                         (self.network, 1, 2, 50.0))
+
     def test_comprehensive_and_focused_assessments_list_and_independent_attempts(self):
         comprehensive = self.make_assessment('Comprehensive', [self.database, self.network, self.programming], display_order=2)
         focused = self.make_assessment('Database', [self.database], display_order=1)

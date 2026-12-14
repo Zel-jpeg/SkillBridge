@@ -1,11 +1,11 @@
 import { useScopedAssistance } from '../../hooks/useScopedAssistance'
 import { organizationButton as button } from '../admin/organizationUi'
 
-export default function ScopedQuestionSuggestion({ framework, text, categoryId, onAccept }) {
+export default function ScopedQuestionSuggestion({ framework, text, categoryId, onAccept, auto = true }) {
   const base = `/api/management/programs/${framework.program_id}/frameworks/${framework.id}/`
   const questionText = text.trim()
   const canSuggest = questionText.length > 0 && questionText.length <= 4000
-  const automatic = !categoryId && questionText.length >= 8 && canSuggest
+  const automatic = auto && !categoryId && questionText.length >= 8 && canSuggest
   const suggestion = useScopedAssistance(`${base}assist/category/`, { question_text: questionText }, framework.digest, automatic)
   const match = suggestion.data?.suggested_category
   return <div className="mt-3 space-y-2 text-xs">

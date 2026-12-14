@@ -24,6 +24,7 @@ import EditableQuestionCard from '../../components/assessment/EditableQuestionCa
 import ConfirmModal                      from '../../components/admin/ConfirmModal'
 import { useInstructorAssessments }      from '../../hooks/instructor/useInstructorAssessments'
 import DialogShell from '../../components/DialogShell'
+import { BankActions } from '../../components/assessment/QuestionBank'
 import QuestionImportPanel from '../../components/assessment/QuestionImportPanel'
 import QuestionnaireExportAction from '../../components/assessment/QuestionnaireExportAction'
 import AssessmentSettings from '../../components/instructor/AssessmentSettings'
@@ -129,6 +130,8 @@ export default function InstructorAssessments() {
                 <div role="alert" className="sb-data-error"><p>{questionError}</p><button type="button" onClick={retryQuestions}>Retry</button></div>
               ) : (
                 <div className="flex flex-col gap-3">
+                  <BankActions questions={visibleQuestions} programId={selected.program_id} framework={framework} categories={categories}
+                    assessmentId={selected.id} locked={liveAssessment?.questions_locked} disabled={saving} onAdd={importQuestions} />
                   {visibleQuestions.length === 0 && (
                     <div className="text-center py-12">
                       <p className="text-sm text-gray-400 dark:text-gray-500">No questions yet. Add some below.</p>

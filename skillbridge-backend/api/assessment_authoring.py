@@ -25,6 +25,7 @@ def question_state(question):
 def authoring_questions(assessment):
     return [{'id': question.id, 'question_text': question.question_text, 'question_type': question.question_type,
              'question_order': question.question_order,
+             **({'source_category': question.source_category} if question.source_category is not None else {}),
              'category': {'id': question.skill_category_id, 'name': question.skill_category.name} if question.skill_category_id else None,
              'choices': [{'id': choice.id, 'text': choice.choice_text, 'is_correct': choice.is_correct} for choice in question.choices.all()]}
             for question in assessment.questions.select_related('skill_category').prefetch_related('choices').order_by('question_order', 'id')]
@@ -105,6 +106,10 @@ def prepare_changes(assessment, changes, category_name, question_error):
 
 def apply_changes(assessment, plan, user):
     deletes, planned = plan
+    from .question_bank import check_copies, lineage, audit_copies
+    added = [fields for question, fields in planned if question is None]
+    check_copies(user, assessment.framework, added)
+    audit_copies(user, assessment, added)
     assessment.questions.filter(pk__in=deletes).delete()
     order = assessment.questions.aggregate(last=Max('question_order'))['last'] or 0
     for question, fields in planned:
@@ -119,7 +124,8 @@ def apply_changes(assessment, plan, user):
         desired_choices = [(choice['text'].strip(), choice['is_correct']) for choice in choices if choice['text'].strip()]
         if question is None:
             order += 1
-            question = Question(assessment=assessment, question_order=order)
+            question = Question(assessment=assessment, question_order=order,
+                                source_category=fields.get('source_category'), **lineage(fields))
             saved_choices = []
         else:
             saved_choices = [(choice.choice_text, choice.is_correct) for choice in question.choices.all()]

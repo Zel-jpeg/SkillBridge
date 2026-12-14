@@ -66,9 +66,14 @@ class Fixture:
         path = parsed.path
         if not path.startswith('/api/'):
             return route.continue_()
+        if path == '/api/realtime/session/' and route.request.method == 'POST':
+            # Use the fixture's EventSource fallback even when the pilot is enabled.
+            return route.fulfill(status=503, json={})
         if route.request.method != 'GET':
             self.mutations.append(path)
             return route.fulfill(status=405, json={'error': 'No mutations in dashboard checks'})
+        if path == '/api/notifications/':
+            return route.fulfill(json={'unread': 0, 'count': 0, 'through': None, 'results': []})
         if path == '/api/auth/me/':
             return route.fulfill(json=self.user)
         if path == '/api/management/analytics/':
@@ -161,7 +166,8 @@ with sync_playwright() as p:
         notifications = page.get_by_role('region', name='Notifications', exact=True)
         expect(notifications).to_be_visible()
         expect(notifications.locator('button[aria-haspopup="dialog"]')).to_have_count(3 if role == 'admin' else 2)
-        expect(page.locator('.sb-notification-badge')).to_have_text('3' if role == 'admin' else '2')
+        expect(page.locator('.sb-notification-badge')).to_have_count(0)
+        expect(notifications.get_by_text('3 unread reminders' if role == 'admin' else '2 unread reminders')).to_be_visible()
         expect(notifications.locator('button[aria-haspopup="dialog"]').filter(has_text='Stopped / flagged')).to_be_visible()
         expect(notifications.locator('button[aria-haspopup="dialog"]').filter(has_text='Placement review')).to_be_visible()
         page.keyboard.press('Escape')

@@ -79,7 +79,7 @@ def context():
     catalogs = {}
     enrollments = BatchEnrollment.objects.filter(
         batch__status='active', student__is_active=True, student__is_approved=True,
-    ).select_related('student', 'batch').order_by('student_id', '-enrolled_at', '-id')
+    ).select_related('student', 'batch__program').order_by('student_id', '-enrolled_at', '-id')
     by_student = {}
     for enrollment in enrollments:
         by_student.setdefault(enrollment.student_id, enrollment)
@@ -199,6 +199,11 @@ def payload(user, ctx, state, proposed=None):
     row_by_id = {row['id']: row for row in ctx['recommendations']}
     counts = (Counter(active_suggestions().values_list('position_id', flat=True)) if proposed is None else
               Counter(row_by_id[rid]['position_id'] for sid, rid in selected.items() if rid in row_by_id and row_by_id[rid]['student_id'] == sid))
+    if user.role == 'instructor':
+        from .opportunity_scope import active_positions, for_programs
+        programs = managed_batches(user).filter(status='active').values_list('program_id', flat=True)
+        visible_ids = for_programs(active_positions().filter(pk__in=counts), programs).values_list('pk', flat=True)
+        counts = {pk: counts[pk] for pk in visible_ids}
     visible_recs = Recommendation.objects.filter(id__in=[row['id'] for row in ctx['recommendations'] if row['student_id'] in own]).select_related('position__company').prefetch_related('position__requirements__skill_category')
     ranked = {}
     for recommendation in visible_recs.order_by(*order_fields()):
@@ -230,7 +235,9 @@ def payload(user, ctx, state, proposed=None):
                         'photo_url': enrollment.student.photo_url},
                         'batch': {'id': enrollment.batch_id, 'name': enrollment.batch.name,
                                   'program_id': enrollment.batch.program_id,
+                                  'program_code': enrollment.batch.program.code if enrollment.batch.program_id else '',
                                   'institute_id': enrollment.batch.institute_id},
+                        'profile_review_required': enrollment.profile_review_required,
                         'status': reason, 'proposal': chosen, 'alternatives': options,
                         'coordinator_choice': str(student_id) in state.manual_choices,
                         'needs_review': bool(chosen and recommendation_needs_review(chosen))})
@@ -342,7 +349,8 @@ def placement_write_lock(view):
                         return int(value) if not isinstance(value, bool) and int(value) > 0 else None
                     except (ValueError, TypeError):
                         return None
-                rec = Recommendation.objects.filter(pk=numeric(request.data.get('recommendation_id'))).first()
+                rec = (Recommendation.objects.filter(pk=numeric(request.data.get('recommendation_id'))).first()
+                       if view.__name__ == 'placement_approve' else None)
                 sid = rec.student_id if rec else numeric(request.data.get('student_id'))
                 pid = rec.position_id if rec else numeric(request.data.get('position_id'))
                 if type(sid) is int and type(pid) is int and before:

@@ -4,8 +4,8 @@ import { ROLE_NAVIGATION, ROLE_NAVIGATION_SECTIONS, ROLE_METADATA, SIDEBAR_STORA
 
 const expected = {
   student: ['dashboard', 'assessments', 'results'],
-  instructor: ['dashboard', 'students', 'competencies', 'assessments', 'retake-requests', 'companies', 'placements', 'reports'],
-  admin: ['dashboard', 'institutes', 'batches', 'users', 'competencies', 'assessments', 'retake-requests', 'companies', 'placements', 'reports'],
+  instructor: ['dashboard', 'students', 'competencies', 'assessments', 'question-bank', 'retake-requests', 'companies', 'placements', 'reports'],
+  admin: ['dashboard', 'institutes', 'batches', 'users', 'competencies', 'assessments', 'question-bank', 'retake-requests', 'companies', 'placements', 'reports'],
 }
 
 test('staff navigation only groups related destinations and leaves direct links for dashboards and reports', () => {
@@ -14,7 +14,7 @@ test('staff navigation only groups related destinations and leaves direct links 
     assert.deepEqual(sections.find(section => section.id === 'ojt').items.map(item => item.path),
       [`/${role}/companies`, `/${role}/placements`])
     assert.deepEqual(sections.find(section => section.id === 'learning').items.map(item => item.path),
-      [`/${role}/competencies`, `/${role}/assessments`, `/${role}/retake-requests`])
+      [`/${role}/competencies`, `/${role}/assessments`, `/${role}/question-bank`, `/${role}/retake-requests`])
     assert.ok(sections.filter(section => ['dashboard', 'reports'].includes(section.id)).every(section => !section.label))
   }
 })

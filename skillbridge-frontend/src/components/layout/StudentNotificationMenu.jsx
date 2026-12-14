@@ -21,7 +21,7 @@ export default function StudentNotificationMenu(props) {
   return <NotificationDropdown {...props} entries={entries} ready={ready} error={error}
     loading={profile.loading || (hasBatch && assessments.loading)}
     onRetry={() => { invalidateCache('/api/students/me/'); if (hasBatch) invalidateCache('/api/assessments/') }}
-    subtitle="Your assessments and OJT placement" badgeUnit="notifications"
+    subtitle="Your assessments and OJT placement"
     emptyDescription={profile.data?.batch ? 'No current assessment reminders or approved placement updates.' : 'No current reminders. Your coordinator can help with batch enrollment.'}
     footerText="Deadline reminders update as time passes and clear after submission. Retake access and approved placement reflect your current records." />
 }

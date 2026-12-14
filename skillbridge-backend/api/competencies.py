@@ -341,6 +341,66 @@ def definition(data):
     return {'name': name, 'description': description, 'tags': result}
 
 
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@notify_changes('competency')
+def reuse_institute_skills(request, program_id):
+    """Copy a reviewed selection atomically, preserving any consumed program version."""
+    data = request.data
+    keys = ['institute_id', 'framework_id', 'expected_digest', 'skills']
+    fields(data, keys, keys)
+    selected = data['skills']
+    if not isinstance(selected, list) or not selected:
+        raise ValidationError({'error': 'Select at least one institute skill.'})
+    reviewed = {}
+    for row in selected:
+        fields(row, ['id', 'name', 'description', 'tags'], ['id', 'name', 'description', 'tags'])
+        if type(row['id']) is not int or row['id'] <= 0 or row['id'] in reviewed:
+            raise ValidationError({'error': 'Select each skill only once.'})
+        reviewed[row['id']] = row
+    with transaction.atomic():
+        program = context(request.user, program_id, lock=True)
+        writable_program(program)
+        if type(data['institute_id']) is not int or data['institute_id'] != program.institute_id:
+            raise ValidationError({'error': 'Choose skills from this program’s institute.'})
+        versions = program.competency_frameworks
+        latest = versions.filter(is_active=True).order_by('-version').values_list('pk', flat=True).first()
+        if (latest != data['framework_id'] or (latest and type(data['framework_id']) is not int)
+                or (not latest and versions.exists())):
+            raise DefinitionChanged({'error': 'Choose the current active skill set before copying institute skills.'})
+        source = current_framework(request.user, program, latest, lock=True) if latest else None
+        expect_digest(data['expected_digest'], framework_payload(source, request.user)['digest'] if source else None)
+        rows = shared_skill_rows(program.institute).select_for_update().filter(pk__in=reviewed).order_by('pk')
+        originals = {row.pk: category_content(row) for row in rows}
+        if originals != reviewed:
+            raise DefinitionChanged({'error': 'Institute skills changed. Reopen the picker and review your selection.'})
+        additions = [definition(row) for row in originals.values()]
+        existing = list(source.categories.all()) if source else []
+        names = {' '.join(row.name.split()).casefold() for row in existing}
+        for item in additions:
+            if item['name'].casefold() in names:
+                raise DefinitionChanged({'error': 'A skill with this name is already in the selection or program.'})
+            names.add(item['name'].casefold())
+
+        target = source
+        copies = []
+        if not source or frozen(source):
+            target = versions.create(
+                version=(versions.aggregate(latest=Max('version'))['latest'] or 0) + 1,
+                name=source.name if source else f'{program.code} Starter Skills',
+                description=source.description if source else '', source_framework=source, created_by=request.user)
+            copies = [SkillCategory(framework=target, source_category=row, created_by=request.user,
+                                    name=row.name, description=row.description, tags=row.tags) for row in existing]
+        new_skills = [SkillCategory(framework=target, created_by=request.user, **item) for item in additions]
+        SkillCategory.objects.bulk_create(copies + new_skills)
+        record_action(request.user, 'category.reuse', 'competency_framework', target.id,
+                      program_id=program.id, framework_id=target.id, institute_skill_ids=list(originals))
+        return Response({
+            'framework': framework_payload(current_framework(request.user, program, target.id), request.user),
+            'category_map': {str(row.source_category_id): row.id for row in copies},
+        }, status=201)
+
+
 @api_view(['GET', 'POST', 'PATCH', 'DELETE'])
 @permission_classes([IsAuthenticated])
 @notify_changes('competency')

@@ -1,12 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { invalidateCache, useApi } from '../../hooks/useApi'
-import { NOTIFICATION_BELL_URL, updateNotice } from '../../api/notificationInbox'
+import { NOTIFICATION_BELL_URL, updateNotice, useInbox } from '../../api/notificationInbox'
 import { manilaTime, relativeTime } from '../../utils/activityTime'
 import { ANALYTICS_OVERVIEW_URL } from '../../utils/analytics'
 import { ADMIN_DASHBOARD_URL } from '../../utils/adminDashboard'
 import { managementNotifications } from '../../utils/notifications'
-import { NOTIFICATION_LABELS, notificationSeverity, unreadSeverity } from '../../utils/notificationReadState'
+import { NOTIFICATION_LABELS, notificationSeverity } from '../../utils/notificationReadState'
 import { notificationWasRead, useNotificationReads } from '../../hooks/useNotificationReads'
 import { BellIcon, BriefcaseIcon, CheckCircleIcon, ChevronRightIcon, ClockIcon, UserIcon, WarnIcon, XIcon } from '../Icons'
 import NoticeDetailsDialog from '../NoticeDetailsDialog'
@@ -62,28 +62,27 @@ function NotificationReadButton({ read, title, onClick, busy = false }) {
 }
 
 export function NotificationDropdown({ entries, ready, loading, error, onRetry, open, onToggle, onClose,
-  subtitle = 'Active batches · Current reminders', badgeUnit = 'updates',
+  subtitle = 'Active batches · Current reminders',
   emptyDescription = 'No current reminders in your active batch scope.',
   footerText = 'Student counts can overlap. Read reminders stay here until the underlying issue is resolved.' }) {
   const root = useRef(null)
   const trigger = useRef(null)
   const id = useId()
   const { isRead, unread, markRead, markUnread } = useNotificationReads(entries)
-  const { data: inbox } = useApi(NOTIFICATION_BELL_URL)
+  const { data: inbox, error: inboxError, loading: inboxLoading } = useInbox()
   const { showToast } = useToast()
   const [savingReadState, setSavingReadState] = useState(false)
   const [selectedNotice, setSelectedNotice] = useState(null)
   const role = localStorage.getItem('sb-role')
   const stored = inbox?.results ?? []
-  const unreadTotal = unread.length + (inbox?.unread ?? 0)
-  const badgeSeverity = unreadSeverity(unread)
-  function update(action, options) {
-    return updateNotice(action, options).catch(() => showToast('Notification status could not update. Please try again.', 'error'))
-  }
+  const unreadTotal = inbox?.unread
+  const summary = unreadTotal == null ? 'count unavailable' : `${unreadTotal} unread`
+  const reminderSummary = `${unread.length} unread reminder${unread.length === 1 ? '' : 's'}`
   async function saveReadState(action, options) {
     if (savingReadState) return
     setSavingReadState(true)
-    try { await update(action, options) }
+    try { return await updateNotice(action, options) }
+    catch { showToast('Notification status could not update. Please try again.', 'error') }
     finally { setSavingReadState(false) }
   }
   useEffect(() => {
@@ -104,23 +103,26 @@ export function NotificationDropdown({ entries, ready, loading, error, onRetry, 
   function openStored(item) {
     setSelectedNotice(item)
     onClose()
-    update('open', { id: item.id }).then(updated => {
+    saveReadState('open', { id: item.id }).then(updated => {
       if (updated) setSelectedNotice(current => current === item ? { ...item, ...updated } : current)
     })
   }
   return <div className="sb-notifications" ref={root} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) onClose() }}>
     <button type="button" ref={trigger} className="sb-notification-trigger" onClick={onToggle}
-      aria-label={`Open notifications, ${unreadTotal} unread ${badgeUnit}`} aria-expanded={open} aria-controls={id}>
+      aria-label={`Open notifications, ${summary}${entries.length ? `, ${reminderSummary} in this browser` : ''}`} aria-expanded={open} aria-controls={id}>
       <span aria-hidden="true"><BellIcon size={21} /></span>
-      {unreadTotal > 0 && <span className={`sb-notification-badge sb-notification-badge--${badgeSeverity}`} aria-hidden="true">{unreadTotal > 99 ? '99+' : unreadTotal}</span>}
+      {unreadTotal > 0 && <span className="sb-notification-badge sb-notification-badge--danger" aria-hidden="true">{unreadTotal > 99 ? '99+' : unreadTotal}</span>}
     </button>
     {open && <section id={id} className="sb-notification-panel" aria-labelledby={`${id}-title`}>
       <header><div><h2 id={`${id}-title`}>Notifications</h2><p>{subtitle}</p></div><button type="button" aria-label="Close notifications" onClick={closeAndFocus}><XIcon size={18} /></button></header>
-      {(entries.length > 0 || stored.length > 0) && <div className="sb-notification-toolbar"><span role="status">{unreadTotal} unread</span>
+      <div className="min-h-0 overflow-y-auto overscroll-contain">
+      {inboxLoading && !inbox && <p role="status" className="sb-notification-state">Loading notifications…</p>}
+      {inboxError && <div role="alert" className="sb-notification-state">Saved notifications could not refresh. {inbox && 'Showing the last available count.'}
+        <button type="button" className="sb-notification-retry" onClick={() => invalidateCache(NOTIFICATION_BELL_URL)}>Retry notifications</button>
+      </div>}
+      {inbox && <div className="sb-notification-toolbar"><span role="status">Saved · {summary}</span>
         <button type="button" onClick={() => {
-          if (!unreadTotal || savingReadState) return
-          if (unread.length) markRead(entries)
-          if (inbox?.unread && inbox.through) saveReadState('read-all', { through: inbox.through })
+          if (unreadTotal && inbox.through) saveReadState('read-all', { through: inbox.through })
         }} aria-disabled={!unreadTotal || savingReadState}>Mark all as read</button></div>}
       {stored.length > 0 && <ul className="sb-notification-list">{stored.map(item => {
         const read = Boolean(item.read_at)
@@ -135,7 +137,7 @@ export function NotificationDropdown({ entries, ready, loading, error, onRetry, 
           </span>
         </span>
         return <li key={item.id} className="sb-notification-row">
-          <button type="button" aria-haspopup="dialog" className={className} onClick={() => openStored(item)}>
+          <button type="button" aria-haspopup="dialog" disabled={savingReadState} className={className} onClick={() => openStored(item)}>
             <span className="sb-notification-icon sb-notification-icon--info" aria-hidden="true"><Icon size={18} /></span>
             {contents}<span aria-hidden="true"><ChevronRightIcon size={16} /></span>
           </button>
@@ -143,6 +145,10 @@ export function NotificationDropdown({ entries, ready, loading, error, onRetry, 
             onClick={() => saveReadState(read ? 'unread' : 'read', { id: item.id })} />
         </li>
       })}</ul>}
+      {entries.length > 0 && <div className="sb-notification-toolbar border-t border-gray-200 dark:border-gray-700">
+        <span role="status" className="tabular-nums">{reminderSummary}</span>
+        <button type="button" aria-disabled={!unread.length} onClick={() => unread.length && markRead(entries)}>Mark reminders read</button>
+      </div>}
       {error && <div className="sb-notification-state" role="status"><p>Reminders could not refresh. {ready ? 'Showing the last available reminders.' : 'Try again shortly.'}</p><button type="button" className="sb-notification-retry" onClick={onRetry}>Retry reminders</button></div>}
       {!ready ? <p className="sb-notification-state" role="status">{loading ? 'Loading reminders…' : error ? 'Reminders are unavailable.' : 'Reminders are not available yet.'}</p>
         : entries.length ? <ul className="sb-notification-list">{entries.map(entry => {
@@ -161,13 +167,14 @@ export function NotificationDropdown({ entries, ready, loading, error, onRetry, 
             <NotificationReadButton read={read} title={entry.title}
               onClick={() => read ? markUnread([entry]) : markRead([entry])} />
           </li>
-        })}</ul> : !stored.length && <div className="sb-notification-state"><span aria-hidden="true"><BellIcon size={27} /></span><strong>{error ? 'No reminders in the last available data' : "You're all caught up"}</strong><p>{error ? 'Retry to check the current reminders.' : emptyDescription}</p></div>}
+        })}</ul> : inbox && !inboxError && !stored.length && <div className="sb-notification-state"><span aria-hidden="true"><BellIcon size={27} /></span><strong>{error ? 'No reminders in the last available data' : "You're all caught up"}</strong><p>{error ? 'Retry to check the current reminders.' : emptyDescription}</p></div>}
+      </div>
       <footer>
         <div className="flex flex-wrap gap-x-4 gap-y-2">
           <Link className="font-semibold text-green-700 underline dark:text-green-300" to={`/${role}/notifications`} onClick={onClose}>View notification history</Link>
           <Link className="font-semibold text-green-700 underline dark:text-green-300" to={`/${role}/announcements`} onClick={onClose}>View all announcements</Link>
         </div>
-        {ready && entries.length > 0 && <p className="mt-1">Current reminders keep their read status in this browser. {footerText}</p>}
+        {ready && entries.length > 0 && <p className="mt-1">Reminder reads stay in this browser. {footerText}</p>}
       </footer>
     </section>}
     {selectedNotice && <NoticeDetailsDialog notice={selectedNotice} onClose={() => setSelectedNotice(null)} restoreFocusRef={trigger} />}
