@@ -1,8 +1,16 @@
-# SkillBridge
+<p align="center">
+  <img src="docs/skillbridge-logo.svg" width="112" height="112" alt="SkillBridge logo">
+</p>
+<h1 align="center">SkillBridge</h1>
 
-**An assessment-based On-the-Job Training placement decision support system for Davao del Norte State College (DNSC).**
+<p align="center">
+  OJT placement decision support for Davao del Norte State College<br>
+  <a href="https://skillbridgeph.online/"><strong>Open SkillBridge</strong></a> ·
+  <a href="#local-development">Local setup</a> ·
+  <a href="#user-roles-and-access">Sign-in and roles</a>
+</p>
 
-SkillBridge connects student competency evidence with the requirements of OJT partner positions. Students complete assessments, instructors and OJT coordinators manage program-specific preparation and placement reviews, and administrators maintain institutional access and shared catalogs. Ranked recommendations help coordinators make placement decisions while preserving the evidence behind those decisions.
+SkillBridge helps coordinators match students with On-the-Job Training (OJT) positions. Students complete skills assessments and compare partner openings. Coordinators review the evidence behind each recommendation, check capacity and record a placement decision. Administrators manage institutional access and shared catalogs.
 
 The system covers assessment, recommendation, placement decisions, and recommendation-cycle history. It does not track internship attendance, training hours, or OJT completion.
 
@@ -29,11 +37,12 @@ The system covers assessment, recommendation, placement decisions, and recommend
 - **Institution and program management.** Administrators manage institutes, programs, accounts and instructor grants. Assigned staff work with institute-shared skills and versioned competency frameworks, skill categories, and tags for their programs.
 - **Batch enrollment and cycle history.** Staff create and manage program batches, enroll individual students or review spreadsheet imports, monitor enrollment mail, and transfer or re-enroll eligible students. An administrator handles transfers between instructors. Batch closeout, archives, reactivation and historical records retain earlier assessment and decision evidence. Existing institute-shared batches preserve their full mixed-program rosters.
 - **Assessment management.** Staff author and schedule multiple-choice, true/false, and identification assessments. Per-assessment settings control required completion and inclusion in competency evidence. Staff can save drafts, publish, duplicate, archive or restore eligible assessments, and use question category and tag suggestions during authoring.
-- **Questionnaire exchange.** AIKEN and SkillBridge text import and export preserve the supported questions and answer keys. Excel and CSV import includes templates, previews, selection, answer-key review and category mapping.
+- **Question Bank.** Publishing saves a private assessment template. Staff can preview a version, adapt its questions and answers for a new batch, or reuse individual questions. Unchanged copies keep their version. Edits to a colleague’s shared assessment create a separate private template.
+- **Questionnaire exchange.** AIKEN and SkillBridge text formats support import and export. For Excel and CSV imports, staff can review answer keys, keep unresolved labels in drafts and confirm category suggestions before publishing. Staff can also copy shared institute skills into the target program.
 - **Assessment attempts and retakes.** Students follow the timed question, review and submit flow. Server validation, interruption handling, saved attempt history, scoped time extensions, and staff review of retake requests support recovery and fairness.
 - **Competency results and maps.** Students see individual assessment results and combined category evidence for the current batch. Completion and freshness checks control access to ranked matches. Students can inspect position requirements, score details, and map and distance views, then see saved placement decisions and previous batch records.
-- **Partner and position catalogs.** Administrators and scoped instructors manage partner profiles, locations, openings, program eligibility, competency requirements and available slots. Access and history determine which records can be edited, archived or deleted.
-- **Placement decision support.** Staff review assessment-led rankings and provisional suggestions, then approve, decline, manually assign or remove placements as their role permits. The API checks shared capacity and eligibility and saves the evidence behind each decision.
+- **Partners and availability.** Partner profiles and position totals carry over between batches. Authorized staff can review previous totals, confirm capacity across active batches and archive unavailable openings. Office contact details are staff-only.
+- **Assignment board.** Staff can filter waiting students by match and slot availability, review recommendations, and assign, transfer or remove placements. Dragging a card or selecting a position opens a review. The API checks scope, eligibility and shared capacity before saving. A failed transfer preserves the existing approval.
 - **Reports and analytics.** Staff see scoped assessment, competency, placement and capacity results, including geographic placement views. Reports offer CSV and PDF exports, with spreadsheet export in placement reporting. Administrators can refresh recommendations, review model readiness and diagnostics, select an available active preprocessing model, and run comparisons on synthetic workflow data.
 - **Live notifications, announcements and activity.** The notification bell and history update automatically and support read, unread, and mark-all-as-read actions. The worker creates scheduled reminders for unfinished required assessments. Staff can preview, publish, edit and withdraw announcements for authorized audiences. Role-scoped Activity Logs support search and filters, and relevant audit events link to affected users’ notices.
 - **Durable email delivery.** The outbox queues branded account, enrollment, verification, password and access notices. Authorized staff can review delivery status and retry eligible enrollment notices. A queued job and a provider-accepted message have separate statuses from confirmed delivery.
@@ -276,7 +285,17 @@ Local tests verify the exercised behavior. Live Google sign-in, email delivery, 
 
 ## Deployment and operations
 
-On 12 December 2026, the [hosted sign-in page](https://skillbridge-ic.vercel.app/) returned HTTP 200 and the Railway health endpoint at `/api/health/` returned HTTP 404. Use the [local setup](#local-development) while the API is offline. Once it is available, verify hosted sign-in and email delivery.
+Open [skillbridgeph.online](https://skillbridgeph.online/) in a browser. Choose **Continue with DNSC Google Account** for an assigned institutional Google identity or **Sign in with email and password** for an activated manual account. Evaluators should obtain designated test accounts privately from the project team.
+
+| Service | Production configuration |
+| --- | --- |
+| Frontend | Vercel serves [skillbridgeph.online](https://skillbridgeph.online/). Set `VITE_API_URL` to the Railway web origin without an `/api` suffix. |
+| API and background jobs | Railway runs the Django web service, email worker and NLP worker. The [API health endpoint](https://skillbridge-production-1e3c.up.railway.app/api/health/) checks web service availability. |
+| Database | Supabase hosts PostgreSQL. Review [Django migrations](skillbridge-backend/api/migrations/) and the backup plan before a release. |
+
+For the current domain, set `FRONTEND_URL` to the single origin `https://skillbridgeph.online`. Put additional trusted browser origins in `CORS_ALLOWED_ORIGINS` as a comma-separated list. Register each sign-in origin in the Google web client’s **Authorized JavaScript origins**. Keep backend hostnames in `ALLOWED_HOSTS`.
+
+After a deployment, check both sign-in methods, open a verification or recovery email from a test inbox, and confirm a new announcement reaches a second session without refreshing. Check worker logs separately if messages are delayed.
 
 The repository includes the following deployment references.
 
@@ -308,7 +327,7 @@ Review the migration plan and backups before a release. Starting the email worke
 | [Development and acceptance checklist](outputs/defense-review/SkillBridge_Continuous_Development.md) | Recorded development status, acceptance gates, and handoff context. |
 | [Agent instructions](AGENTS.md) | Repository conventions, task scope, and verification expectations. |
 
-The **System User Manual** and **Submission Coverage Checklist** are separate capstone deliverables. The manual covers each role, account activation, recovery, and troubleshooting. The checklist maps Section I requirements to features and verification evidence.
+The capstone submission includes a **System User Manual**, a **demo video** and **feature screenshots**. The manual covers students, instructors, OJT coordinators and administrators. The screenshot evidence follows a notification from publication to the audit log and illustrates email verification, first sign-in and password recovery. Share the completed LMS form privately because it contains evaluator credentials.
 
 Feature guides and trackers include dated decisions and verification receipts. Use current code and tests to resolve differences with older architecture notes, research proposals, or historical status reports. Research and evaluation artifacts do not by themselves establish production behavior or independently validated placement effectiveness.
 
