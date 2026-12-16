@@ -96,6 +96,7 @@ WSGI_APPLICATION = 'core.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
+DB_PORT = os.getenv('DB_PORT', '').strip()
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
@@ -103,7 +104,9 @@ DATABASES = {
         'USER': os.getenv('DB_USER'),
         'PASSWORD': os.getenv('DB_PASSWORD'),
         'HOST': os.getenv('DB_HOST'),
-        'PORT': os.getenv('DB_PORT'),
+        'PORT': DB_PORT,
+        # Supabase transaction pooling can switch sessions between cursor fetches.
+        'DISABLE_SERVER_SIDE_CURSORS': DB_PORT == '6543',
         'OPTIONS': {
             # libpq applies this limit separately to each resolved address.
             'connect_timeout': int(os.getenv('DB_CONNECT_TIMEOUT', '5')),

@@ -9,6 +9,22 @@ from ...models import Assessment, StudentResponse, UserNotification
 from ...notifications import eligible_students, notify_users
 
 
+SCAN_BATCH_SIZE = 200
+
+
+def _assessment_ids(assessments):
+    # Finish each query before starting the per-assessment transactions.
+    # A transaction pool cannot keep a named cursor alive across them.
+    ids = assessments.order_by('pk').values_list('pk', flat=True)
+    remaining = ids
+    while True:
+        page = list(remaining[:SCAN_BATCH_SIZE])
+        yield from page
+        if len(page) < SCAN_BATCH_SIZE:
+            return
+        remaining = ids.filter(pk__gt=page[-1])
+
+
 class Command(BaseCommand):
     help = 'Create recipient-scoped 72-, 48-, and 24-hour assessment notices.'
 
@@ -18,7 +34,7 @@ class Command(BaseCommand):
             batch__status='active', is_required=True, publication_status='published',
             archived_at__isnull=True, due_at__gt=now, due_at__lte=now + timedelta(hours=72),
         )
-        for assessment_id in assessments.order_by('pk').values_list('pk', flat=True).iterator():
+        for assessment_id in _assessment_ids(assessments):
             with transaction.atomic():
                 assessment = assessments.select_for_update(of=('self',)).filter(pk=assessment_id).first()
                 if not assessment:

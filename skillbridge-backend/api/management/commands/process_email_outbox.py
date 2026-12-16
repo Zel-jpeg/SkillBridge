@@ -3,7 +3,8 @@ import time
 import logging
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
-from django.db import DatabaseError, close_old_connections
+from django.db import DatabaseError, close_old_connections, connection
+from psycopg2.errors import InvalidCursorName
 from api.email_outbox import email_storage_ready, process_one
 
 
@@ -31,8 +32,12 @@ class Command(BaseCommand):
                     next_reminder_scan = time.monotonic() + 60
                     try:
                         call_command('notify_assessment_deadlines')
-                    except DatabaseError:
-                        logger.warning('Assessment reminder scan unavailable; the worker will retry.')
+                    except (DatabaseError, InvalidCursorName) as exc:
+                        # Cursor cleanup can raise a raw psycopg2 error. Start
+                        # email processing with a fresh connection in either case.
+                        connection.close()
+                        logger.warning('Assessment reminder scan failed (%s). Continuing email processing.',
+                                       type(exc).__name__)
                 processed = 0
                 for _ in range(options['limit']):
                     if not process_one():
